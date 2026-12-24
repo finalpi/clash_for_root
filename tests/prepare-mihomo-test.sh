@@ -215,5 +215,9 @@ if sed -n '/^disable_ipv6()/,/^}/p' "${repo_dir}/clash/scripts/clash.iptables" |
 fi
 grep -q 'addrtype --dst-type LOCAL' "${repo_dir}/clash/scripts/clash.iptables" || { echo "Case 11 failed: addrtype LOCAL bypass missing" >&2; exit 1; }
 grep -q -- '-p tcp --dport 53 -j REDIRECT' "${repo_dir}/clash/scripts/clash.iptables" || { echo "Case 11 failed: TCP port 53 redirect missing" >&2; exit 1; }
+# BusyBox awk compatibility guards (POSIX ERE rejects empty branch `|)` and BusyBox rejects `%*s`)
+if grep -qE 'sprintf\("%\*|\|\):53' "${repo_dir}/clash/scripts/clash.service"; then
+  echo "Case 11 failed: BusyBox-incompatible awk syntax found in clash.service" >&2; exit 1
+fi
 
 echo "prepare_mihomo, iptables & tool regression tests passed (11/11 cases)"

@@ -1,9 +1,9 @@
 package com.finalpi.clashformagisk.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
@@ -27,12 +28,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,8 +46,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
@@ -56,6 +57,10 @@ import com.finalpi.clashformagisk.R
 import com.finalpi.clashformagisk.data.AppFilterConfig
 import com.finalpi.clashformagisk.data.InstalledAppItem
 import com.finalpi.clashformagisk.ui.MainUiState
+import com.finalpi.clashformagisk.ui.components.AppMotion
+import com.finalpi.clashformagisk.ui.components.ConnectedButtonGroup
+import com.finalpi.clashformagisk.ui.components.ConnectedOption
+import com.finalpi.clashformagisk.ui.components.tactileClickable
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -119,10 +124,7 @@ fun AppFilterScreen(
             )
         },
         bottomBar = {
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
+            Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -131,16 +133,20 @@ fun AppFilterScreen(
                 ) {
                     OutlinedButton(
                         onClick = { onSave(state.appFilter.copy(mode = mode, selectedPackages = selected), false) },
-                        modifier = Modifier.weight(1f).height(44.dp),
-                        shape = RoundedCornerShape(13.dp)
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp),
+                        shape = RoundedCornerShape(14.dp)
                     ) { Text(stringResource(R.string.action_save)) }
                     Button(
                         onClick = {
                             onSave(state.appFilter.copy(mode = mode, selectedPackages = selected), true)
                             onBack()
                         },
-                        modifier = Modifier.weight(1.3f).height(44.dp),
-                        shape = RoundedCornerShape(13.dp)
+                        modifier = Modifier
+                            .weight(1.3f)
+                            .height(44.dp),
+                        shape = RoundedCornerShape(14.dp)
                     ) { Text(stringResource(R.string.action_save_restart)) }
                 }
             }
@@ -152,34 +158,18 @@ fun AppFilterScreen(
                 .padding(innerPadding)
                 .padding(horizontal = 16.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(
-                    "blacklist" to stringResource(R.string.app_filter_blacklist),
-                    "whitelist" to stringResource(R.string.app_filter_whitelist)
-                ).forEach { (key, label) ->
-                    val active = mode == key
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { mode = key },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-                    ) {
-                        Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp), contentAlignment = Alignment.Center) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
+            ConnectedButtonGroup(
+                options = listOf(
+                    ConnectedOption("blacklist", stringResource(R.string.app_filter_blacklist)),
+                    ConnectedOption("whitelist", stringResource(R.string.app_filter_whitelist))
+                ),
+                selected = mode,
+                onSelect = { mode = it },
+                outerRadius = 15.dp,
+                innerRadius = 5.dp,
+                itemHeight = 40.dp,
+                unselectedContainer = MaterialTheme.colorScheme.surfaceContainerLow
+            )
 
             Spacer(Modifier.height(10.dp))
 
@@ -188,27 +178,92 @@ fun AppFilterScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    placeholder = { Text(stringResource(R.string.app_filter_search)) },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    trailingIcon = {
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp),
+                    shape = RoundedCornerShape(15.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (query.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.app_filter_search),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                    maxLines = 1
+                                )
+                            }
+                            BasicTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                         if (query.isNotEmpty()) {
-                            IconButton(onClick = { query = "" }) {
-                                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_clear), modifier = Modifier.size(16.dp))
+                            IconButton(
+                                onClick = { query = "" },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.action_clear),
+                                    modifier = Modifier.size(16.dp)
+                                )
                             }
                         }
-                    },
-                    shape = RoundedCornerShape(13.dp)
+                    }
+                }
+
+                val sysBg by animateColorAsState(
+                    if (showSystem) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
+                    AppMotion.effects(180),
+                    label = "sysBg"
                 )
-                FilterChip(
-                    selected = showSystem,
-                    onClick = { showSystem = !showSystem },
-                    label = { Text(stringResource(R.string.app_filter_system)) }
+                val sysFg by animateColorAsState(
+                    if (showSystem) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    AppMotion.effects(180),
+                    label = "sysFg"
                 )
+                Surface(
+                    modifier = Modifier
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(15.dp))
+                        .tactileClickable(pressedScale = 0.96f) { showSystem = !showSystem },
+                    shape = RoundedCornerShape(15.dp),
+                    color = sysBg
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(R.string.app_filter_system),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (showSystem) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = sysFg
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.height(8.dp))
@@ -230,7 +285,8 @@ fun AppFilterScreen(
                             checked = checked,
                             onToggle = {
                                 selected = if (checked) selected - app.packageName else selected + app.packageName
-                            }
+                            },
+                            modifier = Modifier.animateItem(placementSpec = AppMotion.defaultSpatial())
                         )
                     }
                 }
@@ -243,27 +299,30 @@ fun AppFilterScreen(
 private fun AppRowItem(
     app: InstalledAppItem,
     checked: Boolean,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val iconBitmap = remember(app.packageName) {
         runCatching { app.icon?.toBitmap(80, 80)?.asImageBitmap() }.getOrNull()
     }
+    val bg by animateColorAsState(
+        targetValue = if (checked) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+        else MaterialTheme.colorScheme.surfaceContainerLow,
+        animationSpec = AppMotion.effects(180),
+        label = "appRowBg"
+    )
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(15.dp))
-            .clickable(onClick = onToggle),
-        shape = RoundedCornerShape(15.dp),
-        color = if (checked) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            1.dp,
-            if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.7f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-        )
+            .clip(RoundedCornerShape(18.dp))
+            .tactileClickable(pressedScale = 0.985f, onClick = onToggle),
+        shape = RoundedCornerShape(18.dp),
+        color = bg
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 9.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (iconBitmap != null) {
@@ -271,11 +330,16 @@ private fun AppRowItem(
                     bitmap = iconBitmap,
                     contentDescription = app.label,
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(11.dp))
                 )
             } else {
-                Box(modifier = Modifier.size(36.dp))
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                )
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {

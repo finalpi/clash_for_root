@@ -285,7 +285,25 @@ read_saved_ssids() {
       if (line != "") print line
     }
   ' | busybox awk '!seen[$0]++')"
+
+  current_ssid=""
+  if [ -n "${CURRENT_WIFI_OUTPUT:-}" ]; then
+    wifi_status="${CURRENT_WIFI_OUTPUT}"
+  else
+    wifi_status="$(cmd wifi status 2>/dev/null)"
+  fi
+  if [ -n "${wifi_status}" ]; then
+    current_ssid="$(printf '%s\n' "${wifi_status}" | busybox awk -F'"' '
+      /Wifi is connected to "/ && $2 != "" && $2 != "<unknown ssid>" { print $2; exit }
+      /SSID: "/ && $2 != "" && $2 != "<unknown ssid>" { print $2; exit }
+    ')"
+  fi
+  if [ -z "${current_ssid}" ] && [ -z "${CURRENT_WIFI_OUTPUT:-}" ]; then
+    current_ssid="$(dumpsys wifi 2>/dev/null | busybox awk -F'"' '/mWifiInfo SSID:/ && $2 != "" && $2 != "<unknown ssid>" { print $2; exit }')"
+  fi
+
   emit saved_ssids "${saved}"
+  emit current_ssid "${current_ssid}"
 }
 
 update_mihomo_subscription() {

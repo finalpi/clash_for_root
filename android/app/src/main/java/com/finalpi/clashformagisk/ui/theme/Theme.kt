@@ -1,79 +1,106 @@
 package com.finalpi.clashformagisk.ui.theme
 
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.finalpi.clashformagisk.data.ThemeMode
 
-// Curated Emerald-Obsidian palette inspired by modern FlClash / Hiddify Material 3 designs
+/**
+ * Refined Material 3 tonal surface hierarchy (inspired by FlClash Prism UI & Material 3 Expressive).
+ * Elevation is communicated through distinct tonal container layers rather than wireframe 1dp borders.
+ */
 object AppColors {
-    val Emerald = Color(0xFF2DD4A0)
+    val AuroraMint = Color(0xFF34E0B6)
+    val AuroraCyan = Color(0xFF38BDF8)
     val EmeraldDeep = Color(0xFF0D9488)
-    val EmeraldGlow = Color(0xFF73E0B1)
-    val UploadIndigo = Color(0xFFA78BFA)
-    val UploadIndigoLight = Color(0xFF6366F1)
+    val UploadViolet = Color(0xFF818CF8)
+    val UploadBlueLight = Color(0xFF2563EB)
     val Amber = Color(0xFFFBBF24)
     val AmberDeep = Color(0xFFD97706)
     val Coral = Color(0xFFFB7185)
     val CoralDeep = Color(0xFFE11D48)
 
-    val DarkBg = Color(0xFF081013)
-    val DarkSurface = Color(0xFF101B20)
-    val DarkSurfaceHigh = Color(0xFF16242B)
-    val DarkOutline = Color(0xFF243740)
-    val DarkOnSurface = Color(0xFFEAF4F1)
-    val DarkMuted = Color(0xFF8AA1A8)
+    // Obsidian Midnight Dark Surface Ladder (zero-border tonal depth)
+    val DarkBg = Color(0xFF0B0F14)
+    val DarkContainerLowest = Color(0xFF080B0F)
+    val DarkContainerLow = Color(0xFF131A23)      // Primary Cards
+    val DarkContainer = Color(0xFF18212D)         // Elevated / Nav Bar
+    val DarkContainerHigh = Color(0xFF1E2937)     // Nested Concentric Tiles
+    val DarkContainerHighest = Color(0xFF273446)  // Highlighted / Active Neutral
+    val DarkOutline = Color(0xFF334256)
+    val DarkOutlineVariant = Color(0xFF202B3A)
+    val DarkOnSurface = Color(0xFFF0F4F8)
+    val DarkMuted = Color(0xFF8C9DB2)
 
-    val LightBg = Color(0xFFF3F7F6)
-    val LightSurface = Color(0xFFFFFFFF)
-    val LightSurfaceHigh = Color(0xFFEBF3F0)
-    val LightOutline = Color(0xFFD5E2DE)
-    val LightOnSurface = Color(0xFF0F1F24)
-    val LightMuted = Color(0xFF5A7077)
+    // Architectural Porcelain Light Surface Ladder (pure white cards over soft cool canvas)
+    val LightBg = Color(0xFFF2F4F8)
+    val LightContainerLowest = Color(0xFFFFFFFF)
+    val LightContainerLow = Color(0xFFFFFFFF)     // Primary Cards pop naturally on #F2F4F8
+    val LightContainer = Color(0xFFF8FAFC)
+    val LightContainerHigh = Color(0xFFEBEFF5)    // Nested Concentric Tiles
+    val LightContainerHighest = Color(0xFFE0E6EE)
+    val LightOutline = Color(0xFFC8D3E0)
+    val LightOutlineVariant = Color(0xFFE3E9F0)
+    val LightOnSurface = Color(0xFF101824)
+    val LightMuted = Color(0xFF5C6D80)
+
+    // Terminal / Monospace dark backdrop
+    val TerminalBg = Color(0xFF0A0F15)
+    val TerminalText = Color(0xFFD0E4DC)
 }
 
 private val DarkColorScheme = darkColorScheme(
-    primary = AppColors.Emerald,
-    onPrimary = Color(0xFF042219),
-    primaryContainer = Color(0xFF103A2E),
-    onPrimaryContainer = Color(0xFFA7F3D0),
-    secondary = AppColors.UploadIndigo,
-    onSecondary = Color(0xFF1A103D),
-    secondaryContainer = Color(0xFF271F48),
-    onSecondaryContainer = Color(0xFFDDD6FE),
+    primary = AppColors.AuroraMint,
+    onPrimary = Color(0xFF03231B),
+    primaryContainer = Color(0xFF113B33),
+    onPrimaryContainer = Color(0xFFA7F5E3),
+    secondary = AppColors.AuroraCyan,
+    onSecondary = Color(0xFF052033),
+    secondaryContainer = Color(0xFF133047),
+    onSecondaryContainer = Color(0xFFBAE6FD),
     tertiary = AppColors.Amber,
     onTertiary = Color(0xFF2C1B00),
-    tertiaryContainer = Color(0xFF3A2A0B),
+    tertiaryContainer = Color(0xFF3B2B0D),
     onTertiaryContainer = Color(0xFFFDE68A),
     error = AppColors.Coral,
     onError = Color(0xFF3B0814),
-    errorContainer = Color(0xFF3E1520),
+    errorContainer = Color(0xFF3E1624),
     onErrorContainer = Color(0xFFFECDD3),
     background = AppColors.DarkBg,
     onBackground = AppColors.DarkOnSurface,
-    surface = AppColors.DarkSurface,
+    surface = AppColors.DarkContainerLow,
     onSurface = AppColors.DarkOnSurface,
-    surfaceVariant = AppColors.DarkSurfaceHigh,
+    surfaceVariant = AppColors.DarkContainerHigh,
     onSurfaceVariant = AppColors.DarkMuted,
+    surfaceContainerLowest = AppColors.DarkContainerLowest,
+    surfaceContainerLow = AppColors.DarkContainerLow,
+    surfaceContainer = AppColors.DarkContainer,
+    surfaceContainerHigh = AppColors.DarkContainerHigh,
+    surfaceContainerHighest = AppColors.DarkContainerHighest,
     outline = AppColors.DarkOutline,
-    outlineVariant = Color(0xFF1A2A32)
+    outlineVariant = AppColors.DarkOutlineVariant
 )
 
 private val LightColorScheme = lightColorScheme(
     primary = AppColors.EmeraldDeep,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFD1FAE5),
+    primaryContainer = Color(0xFFD0FBF1),
     onPrimaryContainer = Color(0xFF064E3B),
-    secondary = AppColors.UploadIndigoLight,
+    secondary = AppColors.UploadBlueLight,
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE0E7FF),
-    onSecondaryContainer = Color(0xFF312E81),
+    secondaryContainer = Color(0xFFDBEAFE),
+    onSecondaryContainer = Color(0xFF1E3A8A),
     tertiary = AppColors.AmberDeep,
     onTertiary = Color.White,
     tertiaryContainer = Color(0xFFFEF3C7),
@@ -84,33 +111,56 @@ private val LightColorScheme = lightColorScheme(
     onErrorContainer = Color(0xFF881337),
     background = AppColors.LightBg,
     onBackground = AppColors.LightOnSurface,
-    surface = AppColors.LightSurface,
+    surface = AppColors.LightContainerLow,
     onSurface = AppColors.LightOnSurface,
-    surfaceVariant = AppColors.LightSurfaceHigh,
+    surfaceVariant = AppColors.LightContainerHigh,
     onSurfaceVariant = AppColors.LightMuted,
+    surfaceContainerLowest = AppColors.LightContainerLowest,
+    surfaceContainerLow = AppColors.LightContainerLow,
+    surfaceContainer = AppColors.LightContainer,
+    surfaceContainerHigh = AppColors.LightContainerHigh,
+    surfaceContainerHighest = AppColors.LightContainerHighest,
     outline = AppColors.LightOutline,
-    outlineVariant = Color(0xFFE3ECE9)
+    outlineVariant = AppColors.LightOutlineVariant
 )
 
 private val AppTypography = Typography(
+    displaySmall = TextStyle(fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp),
     headlineLarge = TextStyle(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
-    headlineMedium = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
-    titleLarge = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold),
-    titleMedium = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold),
-    titleSmall = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold),
+    headlineMedium = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp),
+    titleLarge = TextStyle(fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
+    titleMedium = TextStyle(fontSize = 15.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.1).sp),
+    titleSmall = TextStyle(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold),
     bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal),
-    bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.Normal),
+    bodySmall = TextStyle(fontSize = 12.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Normal),
+    labelLarge = TextStyle(fontSize = 13.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold),
     labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold),
-    labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.4.sp)
+    labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.2.sp)
 )
 
 @Composable
 fun ClashForMagiskTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
+    val systemDark = isSystemInDarkTheme()
+    val useDark = when (themeMode) {
+        ThemeMode.SYSTEM -> systemDark
+        ThemeMode.DARK -> true
+        ThemeMode.LIGHT -> false
+    }
+    val context = LocalContext.current
+    val colorScheme = when {
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            if (useDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }
+        useDark -> DarkColorScheme
+        else -> LightColorScheme
+    }
+
     MaterialTheme(
-        colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
+        colorScheme = colorScheme,
         typography = AppTypography,
         content = content
     )

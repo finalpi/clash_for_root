@@ -1,66 +1,113 @@
 # Clash for Magisk
 
-基于 **Mihomo (Clash.Meta)** 内核的 Android Root 透明代理模块，支持 [Magisk](https://github.com/topjohnwu/Magisk)、[KernelSU](https://github.com/tiann/KernelSU) 和 [APatch](https://github.com/bmax121/APatch)。
+English | [简体中文](README_zh.md)
 
-> 详细中文配置指南见 [docs/index_zh.md](docs/index_zh.md)。
+A **Mihomo (Clash.Meta)** transparent proxy module for rooted Android devices, supporting [Magisk](https://github.com/topjohnwu/Magisk), [KernelSU](https://github.com/tiann/KernelSU), and [APatch](https://github.com/bmax121/APatch), paired with a native Jetpack Compose + Material 3 companion app.
 
-## 特性
-- **纯 Mihomo 内核**：精简所有无关内核，目录与脚本统一指向 Mihomo。
-- **原生 Android 配套 App（刷入自动安装）**：基于 Jetpack Compose + Material 3 构建，支持原生节点切换与批量测速、出站模式热切换、实时流量曲线与连接统计、一键安全更新订阅（校验 + 失败自动回滚）、Mihomo 内核在线更新、图形化应用分流黑白名单、Wi-Fi/SSID 自动开关、日志查看与内嵌 Zashboard 面板；模块刷入时自动安装（若刷入期受限则开机后自动补装）。
-- **内置模块 WebUI**：同时保留 KernelSU / APatch WebUI 控制台。
-- **多种代理模式**：支持 `tproxy`、`redirect`、`mixed`、`enhance`、`tun`。
-- **细粒度过滤**：支持应用黑白名单（`package.list.cfg`）、进程 GID 过滤（`gid.list.cfg`）、网络接口过滤（`ap.list.cfg`）。
-- **自动化运维**：支持开机自启、模块开关监听、Wi-Fi/SSID 状态自动控制、定时更新 Geo 数据与订阅、可选 cgroup 资源限制。
-- **平滑升级迁移**：安装时自动检测并迁移旧版 `/data/adb/box` 的 Mihomo 内核、配置、订阅及过滤列表到 `/data/adb/clash`。
+> Detailed Chinese configuration reference: [docs/index_zh.md](docs/index_zh.md)
 
-## 安装
-从 Release 下载 `clash_for_magisk-*.zip`，在 Magisk / KernelSU / APatch 管理器中刷入（不支持 Recovery 刷入，KernelSU 需 versionCode ≥ `10670`）。
+## Features
+- **Mihomo-Only Architecture**: Streamlined exclusively around Mihomo (`/data/adb/clash`, CLI `/dev/cfm`) with zero unused cores.
+- **Native Android Companion App (Auto-Installed on Flash)**: Built with Jetpack Compose & Material 3, supporting Obsidian Dark, Porcelain Light, Android 12+ Material You Dynamic Color, and full English / Chinese localization:
+  - **Overview Dashboard**: FlClash-inspired Bloom power toggle, hot-switch outbound modes (`Rule` / `Global` / `Direct`), live download/upload wave sparklines, connectivity latency checks, and online Mihomo core updates (Stable / Alpha + optional `ghfast.top` mirror).
+  - **Strategy Group Board & Focus Node Picker**: Featured primary routing chain breadcrumbs, 2-column group latency health overview, and an 88%-height Focus Node Picker sheet with full-width node names, nested sub-group drill-down, one-tap speedtest, locate-active, and Dynamic Floating Pill Toast feedback.
+  - **Live Proxy Traffic Requests Monitor**: Inspect real-time active and closed connections via Mihomo `/connections`, filter by `Active / Closed / All` and `Proxy / Direct / Reject`, sort by time / live speed / traffic, inspect full routing chains & matched rules, and close connections individually or in bulk.
+  - **Multi-Subscription Manager & One-Tap Switching**: Manage multiple remote/local Mihomo profiles with automatic `Subscription-Userinfo` traffic quota bars & expiry countdowns, `Content-Disposition` auto-naming, `mihomo -t` validation before activation, and automatic rollback on failure.
+  - **Fine-Grained Filtering & Automation**: Visual per-app blacklist/whitelist (`package.list.cfg`, including dual-app/secondary users), dedicated Wi-Fi SSID Rules screen (connected Wi-Fi pinned at top with 1-tap toggle), live runtime/core/network logs, and embedded Zashboard WebUI.
+- **Built-in Module WebUI**: Retains the lightweight KernelSU / APatch WebUI console.
+- **Multiple Proxy Modes**: Supports `tproxy`, `redirect`, `mixed`, `enhance`, and `tun`.
+- **Network & Anti-Disconnect Hardening**: Safe non-destructive IPv6 app-leak blocking (preserves VoLTE/IMS & 5G 464XLAT), configurable DNS hijacking (AdGuard Home coexistence), Doze-resilient scheduled updates, and indentation-aware YAML normalization.
+- **Seamless Upgrade Migration**: Automatically detects and migrates legacy `/data/adb/box` Mihomo kernels, configs, subscriptions, and filter lists into `/data/adb/clash`.
 
-安装过程会通过音量键询问是否启用 `ghfast.top` 下载加速、是否下载或更新 `yq` / `curl` / `mihomo`（含 GeoX 与 Zashboard 面板），以及是否恢复或迁移旧配置。安装完成后重启设备。
+## Screenshots
 
-## 目录结构
-- 模块目录：`/data/adb/modules/clash_for_magisk`
-- 持久化数据与脚本：`/data/adb/clash`
-- 主配置文件：`/data/adb/clash/settings.ini`
-- Mihomo 内核：`/data/adb/clash/bin/mihomo`
-- Mihomo 配置与数据：`/data/adb/clash/mihomo/config.yaml`（面板位于 `dashboard/`，Geo 文件位于该目录）
-- 运行日志与状态：`/data/adb/clash/run`
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/images/en/preview-overview.png" width="260" alt="Overview Dashboard (Dark)" />
+      <br /><sub><b>Overview</b> · Bloom toggle &amp; live wave traffic</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/en/preview-proxies.png" width="260" alt="Strategy Group Board & Floating Toast" />
+      <br /><sub><b>Proxies Board</b> · Routing chain &amp; floating toast</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/en/preview-node-picker.png" width="260" alt="Focus Node Picker Sheet" />
+      <br /><sub><b>Focus Node Picker</b> · Full names &amp; quick speedtest</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/images/en/preview-requests.png" width="260" alt="Live Traffic Requests Monitor" />
+      <br /><sub><b>Traffic Requests</b> · Route filters &amp; live speed</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/en/preview-profiles.png" width="260" alt="Multi-Subscription Manager" />
+      <br /><sub><b>Multi-Subscriptions</b> · Traffic quota &amp; 1-tap switch</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/en/preview-overview-light.png" width="260" alt="Overview Dashboard (Light)" />
+      <br /><sub><b>Porcelain Light</b> · Dark / Light &amp; Material You</sub>
+    </td>
+  </tr>
+</table>
 
-## 代理模式
-在 `/data/adb/clash/settings.ini` 中配置 `network_mode`（默认 `tproxy`）：
+<details>
+<summary>More screenshots (Wi-Fi SSID Rules)</summary>
+<br />
+<p align="center">
+  <img src="docs/images/en/preview-wifi-rules.png" width="260" alt="Wi-Fi SSID Rules" />
+</p>
+</details>
 
-| 模式 | 说明 |
+## Installation
+Download `clash_for_magisk-*.zip` from [Releases](https://github.com/finalpi/clash_for_magisk/releases) and flash it in Magisk, KernelSU (versionCode ≥ `10670`), or APatch (recovery flashing is not supported).
+
+During installation, use the volume keys to choose whether to enable the `ghfast.top` download mirror, download/update `yq` / `curl` / `mihomo` (including GeoX & Zashboard), and restore or migrate previous configurations. Reboot once installation completes. The companion APK installs automatically during flash (or on first boot if package installation is restricted during flash).
+
+## Directory Layout
+- Module directory: `/data/adb/modules/clash_for_magisk`
+- Persistent data & scripts: `/data/adb/clash`
+- Main module settings: `/data/adb/clash/settings.ini`
+- Mihomo binary: `/data/adb/clash/bin/mihomo`
+- Mihomo config & assets: `/data/adb/clash/mihomo/config.yaml` (`dashboard/` for WebUI, `profiles/` for multi-subscriptions, GeoX files in the same directory)
+- Runtime logs & PID state: `/data/adb/clash/run`
+
+## Proxy Modes
+Configure `network_mode` in `/data/adb/clash/settings.ini` or in the companion app's **Settings** tab (default: `tproxy`):
+
+| Mode | Description |
 | --- | --- |
-| `tproxy` | TCP + UDP 全走 TProxy（默认） |
-| `redirect` | Redirect 代理 TCP，UDP 直连 |
-| `mixed` | Redirect 代理 TCP，TUN 代理 UDP |
-| `enhance` | Redirect 代理 TCP，TProxy 代理 UDP |
-| `tun` | 通过自动路由的 TUN 网卡代理 TCP + UDP |
+| `tproxy` | TCP + UDP via TProxy (default) |
+| `redirect` | TCP via Redirect, UDP direct |
+| `mixed` | TCP via Redirect, UDP via TUN |
+| `enhance` | TCP via Redirect, UDP via TProxy |
+| `tun` | TCP + UDP via auto-routed TUN interface |
 
-## 服务控制与维护命令
-通过快捷命令 `/dev/cfm`：
+## Service Control & Maintenance CLI
+Use the shortcut `/dev/cfm`:
 ```bash
 su -c /dev/cfm start
 su -c /dev/cfm stop
 su -c /dev/cfm help
 ```
 
-或直接调用脚本：
+Or invoke scripts directly:
 ```bash
-# 启动
+# Start
 su -c /data/adb/clash/scripts/clash.service start && su -c /data/adb/clash/scripts/clash.iptables enable
 
-# 停止
+# Stop
 su -c /data/adb/clash/scripts/clash.iptables disable && su -c /data/adb/clash/scripts/clash.service stop
 
-# 工具命令（check / geox / subs / geosub / upkernel / upxui / upyq / upcurl / reload / all）
+# Maintenance tools (check / geox / subs / geosub / upkernel / upxui / upyq / upcurl / reload / all)
 su -c /data/adb/clash/scripts/clash.tool help
 ```
 
-创建 `/data/adb/clash/manual` 可进入纯手动模式（禁用开机自启与管理器开关监听）。
+Create `/data/adb/clash/manual` to switch to pure manual mode (disables auto-start on boot and module-toggle listeners).
 
-## 卸载
-在 Magisk / KernelSU / APatch 管理器中卸载模块即可自动清理 `/data/adb/clash` 与启动脚本。如需手动清理：
+## Uninstall
+Remove the module in Magisk / KernelSU / APatch Manager to automatically clean up `/data/adb/clash` and boot scripts. To remove manually:
 ```bash
 su -c rm -rf /data/adb/clash
 su -c rm -rf /data/adb/service.d/clash_service.sh
@@ -70,4 +117,4 @@ su -c rm -f /dev/cfm
 ```
 
 ## License
-本项目基于 GPL-3.0 协议开源，详见 [LICENSE](LICENSE)。
+Licensed under the GPL-3.0 License. See [LICENSE](LICENSE) for details.

@@ -235,6 +235,11 @@ class MihomoApiClient(private val context: Context) {
     }
 
     suspend fun getConnectionsTotals(config: ControllerConfig): Triple<Long, Long, Int>? = withContext(Dispatchers.IO) {
+        val snap = getConnectionsSnapshot(config) ?: return@withContext null
+        Triple(snap.downloadTotal, snap.uploadTotal, snap.connections.size)
+    }
+
+    suspend fun getConnectionsSnapshot(config: ControllerConfig): ConnectionsSnapshot? = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url("${config.baseUrl}/connections")
             .withAuth(config)
@@ -244,14 +249,91 @@ class MihomoApiClient(private val context: Context) {
             apiClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@withContext null
                 val obj = JSONObject(response.body?.string().orEmpty())
-                val down = obj.optLong("downloadTotal", 0L)
-                val up = obj.optLong("uploadTotal", 0L)
-                val count = obj.optJSONArray("connections")?.length() ?: 0
-                Triple(down, up, count)
+                val downTotal = obj.optLong("downloadTotal", 0L)
+                val upTotal = obj.optLong("uploadTotal", 0L)
+                val arr = obj.optJSONArray("connections")
+                val list = ArrayList<ConnectionItem>(arr?.length() ?: 0)
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val c = arr.optJSONObject(i) ?: continue
+                        val meta = c.optJSONObject("metadata") ?: JSONObject()
+                        val chainsArr = c.optJSONArray("chains")
+                        val rawChains = ArrayList<String>(chainsArr?.length() ?: 0)
+                        if (chainsArr != null) {
+                            for (j in 0 until chainsArr.length()) {
+                                val ch = chainsArr.optString(j)
+                                if (ch.isNotBlank()) rawChains.add(ch)
+                            }
+                        }
+                        // Mihomo returns chains leaf-first; reverse for intuitive group -> leaf display
+                        val orderedChains = rawChains.asReversed()
+                        val startIso = c.optString("start", "")
+                        val host = meta.optString("host", "").ifBlank { meta.optString("sniffHost", "") }
+                        val process = meta.optString("process", "").ifBlank {
+                            meta.optString("processPath", "").substringAfterLast('/')
+                        }
+                        list.add(
+                            ConnectionItem(
+                                id = c.optString("id", ""),
+                                host = host,
+                                destinationIp = meta.optString("destinationIP", ""),
+                                destinationPort = meta.optString("destinationPort", ""),
+                                sourceIp = meta.optString("sourceIP", ""),
+                                sourcePort = meta.optString("sourcePort", ""),
+                                network = meta.optString("network", "tcp").uppercase(),
+                                inboundType = meta.optString("type", ""),
+                                process = process,
+                                rule = c.optString("rule", ""),
+                                rulePayload = c.optString("rulePayload", ""),
+                                chains = orderedChains,
+                                uploadBytes = c.optLong("upload", 0L),
+                                downloadBytes = c.optLong("download", 0L),
+                                startIso = startIso,
+                                startEpochMs = parseIsoTimestampMs(startIso),
+                                active = true
+                            )
+                        )
+                    }
+                }
+                ConnectionsSnapshot(
+                    downloadTotal = downTotal,
+                    uploadTotal = upTotal,
+                    connections = list
+                )
             }
         } catch (_: Exception) {
             null
         }
+    }
+
+    suspend fun closeConnection(config: ControllerConfig, connectionId: String): Boolean = withContext(Dispatchers.IO) {
+        val base = config.baseUrl.toHttpUrlOrNull() ?: return@withContext false
+        val url = base.newBuilder()
+            .addPathSegment("connections")
+            .addPathSegment(connectionId)
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .withAuth(config)
+            .delete()
+            .build()
+        runCatching { apiClient.newCall(request).execute().use { it.isSuccessful } }.getOrDefault(false)
+    }
+
+    suspend fun closeAllConnections(config: ControllerConfig): Boolean = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url("${config.baseUrl}/connections")
+            .withAuth(config)
+            .delete()
+            .build()
+        runCatching { apiClient.newCall(request).execute().use { it.isSuccessful } }.getOrDefault(false)
+    }
+
+    private fun parseIsoTimestampMs(iso: String): Long {
+        if (iso.isBlank()) return System.currentTimeMillis()
+        return runCatching { java.time.Instant.parse(iso).toEpochMilli() }
+            .recoverCatching { java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli() }
+            .getOrDefault(System.currentTimeMillis())
     }
 
     suspend fun streamTraffic(

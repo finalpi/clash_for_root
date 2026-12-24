@@ -4,14 +4,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -22,7 +18,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +29,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -43,6 +37,8 @@ import androidx.compose.ui.unit.sp
 import com.finalpi.clashformagisk.R
 import com.finalpi.clashformagisk.data.LogSource
 import com.finalpi.clashformagisk.ui.MainUiState
+import com.finalpi.clashformagisk.ui.components.ConnectedButtonGroup
+import com.finalpi.clashformagisk.ui.components.ConnectedOption
 import com.finalpi.clashformagisk.ui.theme.AppColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -98,28 +94,24 @@ fun LogsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                LogSource.entries.forEach { source ->
-                    FilterChip(
-                        selected = state.logSource == source,
-                        onClick = { onSelectSource(source) },
-                        label = { Text(stringResource(source.labelRes)) }
-                    )
-                }
-            }
+            ConnectedButtonGroup(
+                options = LogSource.entries.map { ConnectedOption(it, stringResource(it.labelRes)) },
+                selected = state.logSource,
+                onSelect = onSelectSource,
+                outerRadius = 15.dp,
+                innerRadius = 5.dp,
+                itemHeight = 40.dp,
+                unselectedContainer = MaterialTheme.colorScheme.surfaceContainerLow
+            )
             Spacer(Modifier.height(10.dp))
             Surface(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(bottom = 12.dp),
-                shape = RoundedCornerShape(16.dp),
-                color = AppColors.DarkBg,
-                border = BorderStroke(1.dp, AppColors.DarkOutline)
+                shape = RoundedCornerShape(20.dp),
+                color = AppColors.TerminalBg
             ) {
                 Box(
                     modifier = Modifier
@@ -130,7 +122,7 @@ fun LogsScreen(
                     Text(
                         text = if (state.logsLoading) stringResource(R.string.logs_loading)
                         else state.logsText.ifBlank { stringResource(R.string.logs_empty) },
-                        color = Color(0xFFC8DDD5),
+                        color = AppColors.TerminalText,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.5.sp,
                         lineHeight = 17.sp

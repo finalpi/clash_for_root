@@ -1,81 +1,665 @@
 package com.finalpi.clashformagisk.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.PathEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.TweenSpec
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.finalpi.clashformagisk.R
+import com.finalpi.clashformagisk.data.ProxyGroup
+import com.finalpi.clashformagisk.data.ProxyOverview
+import com.finalpi.clashformagisk.data.ToastEvent
+import com.finalpi.clashformagisk.data.ToastTone
 import com.finalpi.clashformagisk.ui.theme.AppColors
+import kotlinx.coroutines.delay
+import java.text.BreakIterator
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.sin
 
+/**
+ * Material 3 Expressive + Seal Motion System:
+ * - Emphasized two-segment cubic easing curve (official M3 standard).
+ * - Spatial springs for geometry/bounds/position; critically damped effects for color/alpha.
+ * - Staggered 35% Out / 65% In Shared-Axis X / Y / Z screen transitions (zero muddy crossfades).
+ */
+object AppMotion {
+    private val emphasizedPath = Path().apply {
+        moveTo(0f, 0f)
+        cubicTo(0.05f, 0f, 0.133333f, 0.06f, 0.166666f, 0.4f)
+        cubicTo(0.208333f, 0.82f, 0.25f, 1f, 1f, 1f)
+    }
+
+    val emphasized: Easing = PathEasing(emphasizedPath)
+    val emphasizedDecelerate: Easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+    val bloomCurve: Easing = CubicBezierEasing(0.3f, 1.25f, 0.5f, 1f)
+
+    fun <T> fastSpatial(): SpringSpec<T> = spring(dampingRatio = 0.78f, stiffness = 720f)
+    fun <T> defaultSpatial(): SpringSpec<T> = spring(dampingRatio = 0.84f, stiffness = 420f)
+    fun <T> expressiveBloom(): SpringSpec<T> = spring(dampingRatio = 0.68f, stiffness = 320f)
+    fun <T> effects(durationMs: Int = 200): TweenSpec<T> = tween(durationMs, easing = emphasizedDecelerate)
+
+    /**
+     * Material 3 Shared Axis X (inspired by JunkFood02/Seal MaterialSharedAxis.kt).
+     * Outgoing fades in first 35%, incoming fades in remaining 65% for crisp spatial continuity.
+     */
+    fun sharedAxisX(
+        forward: Boolean,
+        slideFraction: Float = 0.08f,
+        durationMillis: Int = 280
+    ): ContentTransform {
+        val outDur = (durationMillis * 0.35f).toInt()
+        val inDur = durationMillis - outDur
+        val sign = if (forward) 1 else -1
+        return (
+            slideInHorizontally(
+                animationSpec = tween(durationMillis, easing = emphasized),
+                initialOffsetX = { (it * slideFraction * sign).toInt() }
+            ) + fadeIn(
+                animationSpec = tween(inDur, delayMillis = outDur, easing = LinearOutSlowInEasing)
+            )
+            ) togetherWith (
+            slideOutHorizontally(
+                animationSpec = tween(durationMillis, easing = emphasized),
+                targetOffsetX = { -(it * slideFraction * sign).toInt() }
+            ) + fadeOut(
+                animationSpec = tween(outDur, easing = FastOutLinearInEasing)
+            )
+            )
+    }
+
+    /**
+     * Material 3 Shared Axis Y (ideal for state transitions like Stopped -> Starting -> Live).
+     */
+    fun sharedAxisY(
+        forward: Boolean = true,
+        durationMillis: Int = 280
+    ): ContentTransform {
+        val outDur = (durationMillis * 0.35f).toInt()
+        val inDur = durationMillis - outDur
+        val sign = if (forward) 1 else -1
+        return (
+            slideInVertically(
+                animationSpec = tween(durationMillis, easing = emphasized),
+                initialOffsetY = { (it * 0.06f * sign).toInt() }
+            ) + fadeIn(
+                animationSpec = tween(inDur, delayMillis = outDur, easing = LinearOutSlowInEasing)
+            )
+            ) togetherWith (
+            slideOutVertically(
+                animationSpec = tween(durationMillis, easing = emphasized),
+                targetOffsetY = { -(it * 0.06f * sign).toInt() }
+            ) + fadeOut(
+                animationSpec = tween(outDur, easing = FastOutLinearInEasing)
+            )
+            )
+    }
+
+    /**
+     * Material 3 Shared Axis Z (depth zoom + staggered fade).
+     */
+    fun sharedAxisZ(
+        forward: Boolean = true,
+        durationMillis: Int = 300
+    ): ContentTransform {
+        val outDur = (durationMillis * 0.35f).toInt()
+        val inDur = durationMillis - outDur
+        return (
+            scaleIn(
+                animationSpec = tween(durationMillis, easing = emphasized),
+                initialScale = if (forward) 0.93f else 1.05f
+            ) + fadeIn(
+                animationSpec = tween(inDur, delayMillis = outDur, easing = LinearOutSlowInEasing)
+            )
+            ) togetherWith (
+            scaleOut(
+                animationSpec = tween(durationMillis, easing = emphasized),
+                targetScale = if (forward) 1.04f else 0.94f
+            ) + fadeOut(
+                animationSpec = tween(outDur, easing = FastOutLinearInEasing)
+            )
+            )
+    }
+}
+
+/**
+ * Builds a Material 3 Expressive scalloped cookie / star polygon smoothly morphed from a circle.
+ * morphProgress = 0 -> perfect circle; morphProgress = 1 -> plush scalloped cookie with [lobes] lobes.
+ */
+fun buildScallopedCookiePath(
+    center: Offset,
+    baseRadius: Float,
+    lobes: Int,
+    amplitude: Float,
+    morphProgress: Float,
+    segments: Int = 120
+): Path {
+    val path = Path()
+    val amp = amplitude * morphProgress.coerceIn(0f, 1.3f)
+    for (i in 0..segments) {
+        val theta = (2.0 * PI * i / segments)
+        val r = baseRadius * (1.0 + amp * cos(lobes * theta))
+        val x = center.x + (r * cos(theta)).toFloat()
+        val y = center.y + (r * sin(theta)).toFloat()
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    path.close()
+    return path
+}
+
+/**
+ * FlClash-inspired Bloom Glow Backdrop:
+ * A luminous 6-lobed scalloped radial aurora shape anchored behind the Hero power button,
+ * expanding and rotating smoothly when Mihomo runs or starts.
+ */
 @Composable
-fun BentoCard(
+fun BloomCardBackdrop(
+    running: Boolean,
+    transitioning: Boolean,
+    anchorEndFraction: Float = 0.84f,
+    modifier: Modifier = Modifier
+) {
+    val active = running || transitioning
+    val openProgress by animateFloatAsState(
+        targetValue = if (running) 1f else if (transitioning) 0.65f else 0f,
+        animationSpec = tween(durationMillis = 680, easing = AppMotion.emphasizedDecelerate),
+        label = "bloomBackdropOpen"
+    )
+    val infiniteTransition = rememberInfiniteTransition(label = "bloomBackdropSpin")
+    val ambientSpin by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = if (transitioning) 6000 else 28000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "bloomSpinDeg"
+    )
+    val tintColor by animateColorAsState(
+        targetValue = when {
+            transitioning -> MaterialTheme.colorScheme.tertiary
+            running -> MaterialTheme.colorScheme.primary
+            else -> MaterialTheme.colorScheme.primary
+        },
+        animationSpec = AppMotion.effects(360),
+        label = "bloomBackdropTint"
+    )
+    val secondaryColor = MaterialTheme.colorScheme.secondary
+
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val anchorX = size.width * anchorEndFraction
+        val anchorY = size.height * 0.44f
+        val minDim = minOf(size.width, size.height)
+        val restRadius = minDim * 0.28f
+        val openRadius = max(size.width * 0.56f, minDim * 0.85f)
+        val radius = restRadius + (openRadius - restRadius) * openProgress
+
+        val centerAlpha = if (active) 0.20f else 0.08f
+        val edgeAlpha = if (active) 0.035f else 0.01f
+
+        val center = Offset(anchorX - size.width * 0.04f * openProgress, anchorY)
+        val shapePath = buildScallopedCookiePath(
+            center = center,
+            baseRadius = radius,
+            lobes = 6,
+            amplitude = 0.11f,
+            morphProgress = openProgress
+        )
+
+        val angle = if (active) ambientSpin else -28f
+        rotate(degrees = angle, pivot = center) {
+            drawPath(
+                path = shapePath,
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        tintColor.copy(alpha = centerAlpha),
+                        secondaryColor.copy(alpha = centerAlpha * 0.45f),
+                        tintColor.copy(alpha = edgeAlpha)
+                    ),
+                    center = center,
+                    radius = radius * 1.15f
+                )
+            )
+        }
+    }
+}
+
+/**
+ * FlClash-inspired Material 3 Expressive Bloom Power Button:
+ * - Stopped: Crisp circular primary button with centered power icon.
+ * - Transitioning (starting/stopping/restarting): Continuously rotates a 9-lobed scalloped cookie
+ *   with a sleek orbiting progress ring around the floating inner disc.
+ * - Running: Elastic-blooms into a rotating 9-lobed scalloped cookie with a raised inner card disc
+ *   and primary power icon (identical tactile delight to FlClash's BloomStartToggle).
+ */
+@Composable
+fun BloomPowerButton(
+    running: Boolean,
+    transitioning: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 20.dp,
-    containerColor: Color = MaterialTheme.colorScheme.surface,
-    borderColor: Color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+    size: Dp = 78.dp
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.90f else 1f,
+        animationSpec = AppMotion.fastSpatial(),
+        label = "bloomPressScale"
+    )
+    val cookieProgress by animateFloatAsState(
+        targetValue = if (running || transitioning) 1f else 0f,
+        animationSpec = AppMotion.expressiveBloom(),
+        label = "bloomCookieMorph"
+    )
+    val discProgress by animateFloatAsState(
+        targetValue = if (running) 1f else if (transitioning) 0.86f else 0f,
+        animationSpec = AppMotion.expressiveBloom(),
+        label = "bloomDiscMorph"
+    )
+
+    val infiniteTransition = rememberInfiniteTransition(label = "bloomButtonSpin")
+    val spinDeg by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = if (transitioning) 2600 else 18000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "bloomBtnSpinDeg"
+    )
+    val arcSweepStart by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1100, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "bloomArcStart"
+    )
+
+    val outerColor by animateColorAsState(
+        targetValue = when {
+            transitioning -> MaterialTheme.colorScheme.tertiary
+            running -> MaterialTheme.colorScheme.primary
+            else -> MaterialTheme.colorScheme.primary
+        },
+        animationSpec = AppMotion.effects(280),
+        label = "bloomOuterColor"
+    )
+    val discColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    val iconTint = lerp(
+        onPrimary,
+        outerColor,
+        (discProgress / 0.65f).coerceIn(0f, 1f)
+    )
+    val haptics = LocalHapticFeedback.current
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+                alpha = if (enabled || transitioning) 1f else 0.55f
+            }
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(bounded = false, radius = size / 2),
+                enabled = enabled && !transitioning
+            ) {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onClick()
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val center = Offset(this.size.width / 2f, this.size.height / 2f)
+            val maxR = this.size.minDimension / 2f
+            val baseR = maxR * (0.82f + 0.11f * cookieProgress.coerceAtLeast(0f))
+            val path = buildScallopedCookiePath(
+                center = center,
+                baseRadius = baseR,
+                lobes = 9,
+                amplitude = 0.085f,
+                morphProgress = cookieProgress
+            )
+            val rotationAngle = if (running || transitioning) spinDeg else cookieProgress * 40f
+            rotate(degrees = rotationAngle, pivot = center) {
+                drawPath(path = path, color = outerColor)
+            }
+
+            if (discProgress > 0.01f) {
+                val discR = maxR * 0.58f * discProgress.coerceIn(0f, 1.08f)
+                // Soft inner disc elevation shadow
+                drawCircle(
+                    color = Color.Black.copy(alpha = 0.14f * discProgress.coerceIn(0f, 1f)),
+                    radius = discR + 2f,
+                    center = center + Offset(0f, 3f)
+                )
+                drawCircle(
+                    color = discColor,
+                    radius = discR,
+                    center = center
+                )
+            }
+
+            // Crisp orbiting progress arc while starting / stopping / restarting
+            if (transitioning) {
+                val arcR = maxR * 0.44f
+                drawArc(
+                    color = outerColor,
+                    startAngle = arcSweepStart,
+                    sweepAngle = 115f,
+                    useCenter = false,
+                    topLeft = Offset(center.x - arcR, center.y - arcR),
+                    size = Size(arcR * 2f, arcR * 2f),
+                    style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
+                )
+            }
+        }
+
+        AnimatedContent(
+            targetState = transitioning,
+            transitionSpec = {
+                (fadeIn(AppMotion.effects(160)) + scaleIn(AppMotion.fastSpatial(), 0.78f)) togetherWith
+                    (fadeOut(AppMotion.effects(120)) + scaleOut(AppMotion.fastSpatial(), 0.78f))
+            },
+            label = "bloomPowerGlyph"
+        ) { busy ->
+            Icon(
+                imageVector = Icons.Rounded.PowerSettingsNew,
+                contentDescription = stringResource(if (running) R.string.action_stop else R.string.action_start),
+                tint = if (busy) outerColor.copy(alpha = 0.65f) else iconTint,
+                modifier = Modifier.size(size * 0.34f)
+            )
+        }
+    }
+}
+
+/**
+ * GPU-friendly diagonal shimmer brush for alive loading skeletons.
+ */
+@Composable
+fun rememberShimmerBrush(): Brush {
+    val base = MaterialTheme.colorScheme.surfaceContainerHigh
+    val highlight = MaterialTheme.colorScheme.surfaceContainerHighest
+    val transition = rememberInfiniteTransition(label = "shimmer")
+    val translate by transition.animateFloat(
+        initialValue = -300f,
+        targetValue = 900f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1250, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "shimmerX"
+    )
+    return Brush.linearGradient(
+        colors = listOf(base, highlight, base),
+        start = Offset(translate, 0f),
+        end = Offset(translate + 280f, 180f)
+    )
+}
+
+/**
+ * Zashboard-inspired Latency Health Distribution Bar (from ProxyPreview.vue):
+ * Shows fast / medium / slow-timeout / untested ratio of nodes in a proxy group at a glance.
+ */
+@Composable
+fun LatencyHealthBar(
+    group: ProxyGroup,
+    overview: ProxyOverview,
+    modifier: Modifier = Modifier,
+    height: Dp = 4.5.dp
+) {
+    val counts = remember(group.all, overview.nodes) {
+        var fast = 0
+        var medium = 0
+        var slow = 0
+        var untested = 0
+        group.all.forEach { name ->
+            val d = overview.nodes[name]?.delayMs
+            when {
+                d == null -> untested++
+                d < 0 -> slow++
+                d < 220 -> fast++
+                d < 600 -> medium++
+                else -> slow++
+            }
+        }
+        intArrayOf(fast, medium, slow, untested)
+    }
+    val total = group.all.size.coerceAtLeast(1).toFloat()
+    val fastFrac by animateFloatAsState(counts[0] / total, AppMotion.effects(320), label = "hbFast")
+    val medFrac by animateFloatAsState(counts[1] / total, AppMotion.effects(320), label = "hbMed")
+    val slowFrac by animateFloatAsState(counts[2] / total, AppMotion.effects(320), label = "hbSlow")
+    val untestedFrac by animateFloatAsState(counts[3] / total, AppMotion.effects(320), label = "hbUntested")
+
+    val fastColor = MaterialTheme.colorScheme.primary
+    val medColor = MaterialTheme.colorScheme.tertiary
+    val slowColor = MaterialTheme.colorScheme.error
+    val idleColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.22f)
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(RoundedCornerShape(999.dp))
+            .background(idleColor)
+    ) {
+        if (fastFrac > 0.002f) {
+            Box(
+                modifier = Modifier
+                    .weight(fastFrac)
+                    .fillMaxHeight()
+                    .background(fastColor)
+            )
+        }
+        if (medFrac > 0.002f) {
+            Box(
+                modifier = Modifier
+                    .weight(medFrac)
+                    .fillMaxHeight()
+                    .background(medColor)
+            )
+        }
+        if (slowFrac > 0.002f) {
+            Box(
+                modifier = Modifier
+                    .weight(slowFrac)
+                    .fillMaxHeight()
+                    .background(slowColor)
+            )
+        }
+        if (untestedFrac > 0.002f) {
+            Box(
+                modifier = Modifier
+                    .weight(untestedFrac)
+                    .fillMaxHeight()
+            )
+        }
+    }
+}
+
+/**
+ * Crisp tactile press: retains native Material ripple feedback AND applies a fast, subtle
+ * physical press compression.
+ */
+fun Modifier.tactileClickable(
+    enabled: Boolean = true,
+    pressedScale: Float = 0.975f,
+    haptic: Boolean = true,
+    onClick: () -> Unit
+): Modifier = composed {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) pressedScale else 1f,
+        animationSpec = AppMotion.fastSpatial(),
+        label = "tactileScale"
+    )
+    val haptics = LocalHapticFeedback.current
+    this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .clickable(
+            interactionSource = interactionSource,
+            indication = ripple(),
+            enabled = enabled
+        ) {
+            if (haptic) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        }
+}
+
+/**
+ * Borderless Material 3 tonal surface card with plush concentric geometry.
+ */
+@Composable
+fun TonalCard(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 26.dp,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    contentPadding: Dp = 18.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(cornerRadius),
         color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
         tonalElevation = 0.dp
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(contentPadding),
             content = content
         )
     }
@@ -86,6 +670,7 @@ fun CardHeader(
     title: String,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
+    iconTint: Color = MaterialTheme.colorScheme.primary,
     trailing: (@Composable () -> Unit)? = null
 ) {
     Row(
@@ -98,28 +683,28 @@ fun CardHeader(
             modifier = Modifier.weight(1f)
         ) {
             if (icon != null) {
-                Surface(
-                    shape = RoundedCornerShape(9.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(iconTint.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier.size(28.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
                 Spacer(Modifier.width(10.dp))
             }
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
         if (trailing != null) {
@@ -128,38 +713,281 @@ fun CardHeader(
     }
 }
 
+data class ConnectedOption<T>(
+    val key: T,
+    val label: String,
+    val icon: ImageVector? = null
+)
+
+/**
+ * Material 3 Expressive / FlClash Connected Button Group:
+ * Outer ends have generous concentric radii; inner touching edges have crisp small radii;
+ * the active button morphs smoothly into a full pill with spring physics.
+ */
+@Composable
+fun <T> ConnectedButtonGroup(
+    options: List<ConnectedOption<T>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    outerRadius: Dp = 20.dp,
+    innerRadius: Dp = 6.dp,
+    itemHeight: Dp = 46.dp,
+    unselectedContainer: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    stackedIcon: Boolean = false
+) {
+    val haptics = LocalHapticFeedback.current
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        options.forEachIndexed { index, option ->
+            val isSelected = option.key == selected
+            val isFirst = index == 0
+            val isLast = index == options.lastIndex
+
+            val startRadius by animateDpAsState(
+                targetValue = if (isSelected || isFirst) outerRadius else innerRadius,
+                animationSpec = AppMotion.defaultSpatial(),
+                label = "connStartR"
+            )
+            val endRadius by animateDpAsState(
+                targetValue = if (isSelected || isLast) outerRadius else innerRadius,
+                animationSpec = AppMotion.defaultSpatial(),
+                label = "connEndR"
+            )
+            val bgColor by animateColorAsState(
+                targetValue = if (isSelected) MaterialTheme.colorScheme.primary
+                else unselectedContainer,
+                animationSpec = AppMotion.effects(200),
+                label = "connBg"
+            )
+            val fgColor by animateColorAsState(
+                targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                animationSpec = AppMotion.effects(200),
+                label = "connFg"
+            )
+
+            val shape = RoundedCornerShape(
+                topStart = startRadius,
+                bottomStart = startRadius,
+                topEnd = endRadius,
+                bottomEnd = endRadius
+            )
+
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(itemHeight)
+                    .clip(shape)
+                    .tactileClickable(enabled = enabled, pressedScale = 0.965f, haptic = false) {
+                        if (!isSelected) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelect(option.key)
+                        }
+                    }
+                    .graphicsLayer { alpha = if (enabled) 1f else 0.48f },
+                shape = shape,
+                color = bgColor
+            ) {
+                if (stackedIcon && option.icon != null) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier.padding(horizontal = 6.dp)
+                    ) {
+                        Icon(
+                            imageVector = option.icon,
+                            contentDescription = null,
+                            tint = fgColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = option.label,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
+                            ),
+                            color = fgColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                } else {
+                    Row(
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 8.dp)
+                    ) {
+                        if (option.icon != null) {
+                            Icon(
+                                imageVector = option.icon,
+                                contentDescription = null,
+                                tint = fgColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                        }
+                        Text(
+                            text = option.label,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = fgColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Extracts a leading emoji grapheme cluster (including flag pairs like 🇭🇰 and variation selectors like ⚙️)
+ * from a Mihomo group name so it can be displayed inside a concentric icon badge cleanly.
+ */
+fun splitLeadingEmoji(name: String): Pair<String?, String> {
+    val trimmed = name.trim()
+    if (trimmed.isEmpty()) return null to name
+    val iterator = BreakIterator.getCharacterInstance()
+    iterator.setText(trimmed)
+    val end = iterator.next()
+    if (end == BreakIterator.DONE || end <= 0) return null to trimmed
+    val firstCluster = trimmed.substring(0, end)
+    val hasEmojiCodepoint = firstCluster.codePoints().anyMatch { cp ->
+        val type = Character.getType(cp)
+        cp >= 0x2190 && (
+            type == Character.OTHER_SYMBOL.toInt() ||
+                type == Character.MODIFIER_SYMBOL.toInt() ||
+                type == Character.ENCLOSING_MARK.toInt() ||
+                cp in 0x1F000..0x1FAFF ||
+                cp in 0x2600..0x27BF
+            )
+    }
+    return if (hasEmojiCodepoint) {
+        val rest = trimmed.substring(end).trimStart()
+        firstCluster to rest.ifEmpty { trimmed }
+    } else {
+        null to trimmed
+    }
+}
+
+/**
+ * Clean Zashboard-style short protocol label (e.g. Shadowsocks -> SS, Hysteria2 -> HY2).
+ */
+fun formatProtocolShort(type: String): String {
+    return when (type.lowercase(Locale.US)) {
+        "shadowsocks" -> "SS"
+        "shadowsocksr" -> "SSR"
+        "hysteria" -> "HY"
+        "hysteria2" -> "HY2"
+        "wireguard" -> "WG"
+        "direct" -> "DIRECT"
+        "reject" -> "REJECT"
+        else -> type.uppercase(Locale.US)
+    }
+}
+
+@Composable
+fun GroupBadgeIcon(
+    groupName: String,
+    modifier: Modifier = Modifier,
+    size: Dp = 38.dp,
+    cornerRadius: Dp = 12.dp,
+    highlighted: Boolean = false
+) {
+    val (emoji, cleanName) = remember(groupName) { splitLeadingEmoji(groupName) }
+    val bgColor = if (highlighted) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val fgColor = if (highlighted) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(bgColor),
+        contentAlignment = Alignment.Center
+    ) {
+        if (emoji != null) {
+            Text(
+                text = emoji,
+                fontSize = (size.value * 0.48f).sp
+            )
+        } else {
+            val monogram = remember(cleanName) {
+                cleanName.trim().take(2).uppercase(Locale.getDefault()).ifEmpty { "?" }
+            }
+            Text(
+                text = monogram,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = fgColor,
+                maxLines = 1
+            )
+        }
+    }
+}
+
 @Composable
 fun StatusPulseDot(
     running: Boolean,
+    transitioning: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val activeColor = if (running) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+    val activeColor by animateColorAsState(
+        targetValue = when {
+            transitioning -> MaterialTheme.colorScheme.tertiary
+            running -> MaterialTheme.colorScheme.primary
+            else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+        },
+        animationSpec = AppMotion.effects(280),
+        label = "pulseColor"
+    )
     val infiniteTransition = rememberInfiniteTransition(label = "statusPulse")
     val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 0.65f,
-        targetValue = 1.45f,
+        initialValue = 0.72f,
+        targetValue = 1.65f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1500, easing = FastOutSlowInEasing),
+            animation = tween(if (transitioning) 650 else 1700, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "pulseScale"
+    )
+    val pulseAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.36f,
+        targetValue = 0.05f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(if (transitioning) 650 else 1700, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pulseAlpha"
     )
 
     Box(
         modifier = modifier.size(18.dp),
         contentAlignment = Alignment.Center
     ) {
-        if (running) {
+        if (running || transitioning) {
             Box(
                 modifier = Modifier
-                    .size((13f * pulseScale).dp)
+                    .size((11f * pulseScale).dp)
                     .clip(CircleShape)
-                    .background(activeColor.copy(alpha = 0.24f))
+                    .background(activeColor.copy(alpha = pulseAlpha))
             )
         }
         Box(
             modifier = Modifier
-                .size(9.dp)
+                .size(8.5.dp)
                 .clip(CircleShape)
                 .background(activeColor)
         )
@@ -173,147 +1001,146 @@ fun LatencyPill(
     loading: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val (text, tint) = when {
-        loading -> stringResource(R.string.latency_testing) to MaterialTheme.colorScheme.onSurfaceVariant
+    val (text, targetTint) = when {
+        loading -> "" to MaterialTheme.colorScheme.primary
         timedOut -> stringResource(R.string.latency_timeout) to MaterialTheme.colorScheme.error
         delayMs == null || delayMs <= 0 -> "—" to MaterialTheme.colorScheme.onSurfaceVariant
-        delayMs < 250 -> "$delayMs ms" to MaterialTheme.colorScheme.primary
-        delayMs < 650 -> "$delayMs ms" to MaterialTheme.colorScheme.tertiary
-        else -> "$delayMs ms" to MaterialTheme.colorScheme.error
+        delayMs < 220 -> "${delayMs} ms" to MaterialTheme.colorScheme.primary
+        delayMs < 600 -> "${delayMs} ms" to MaterialTheme.colorScheme.tertiary
+        else -> "${delayMs} ms" to MaterialTheme.colorScheme.error
     }
+    val tint by animateColorAsState(targetTint, AppMotion.effects(200), label = "latencyTint")
 
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(999.dp),
         color = tint.copy(alpha = 0.14f)
     ) {
-        Text(
-            text = text,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-            color = tint
-        )
+        Box(
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            if (loading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(12.dp),
+                    strokeWidth = 1.8.dp,
+                    color = tint
+                )
+            } else {
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = tint,
+                    maxLines = 1
+                )
+            }
+        }
     }
 }
 
+/**
+ * Single-series monotone cubic-Bezier area chart (FlClash NetworkSpeedCard signature visual).
+ */
 @Composable
-fun SpeedSparklineChart(
-    downHistory: List<Long>,
-    upHistory: List<Long>,
+fun MiniAreaSparkline(
+    history: List<Long>,
+    lineColor: Color,
     modifier: Modifier = Modifier
 ) {
-    val downColor = MaterialTheme.colorScheme.primary
-    val upColor = MaterialTheme.colorScheme.secondary
-    val gridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+    val rawPeak = max(8192L, history.maxOrNull() ?: 0L).toFloat() * 1.25f
+    val animatedMax by animateFloatAsState(
+        targetValue = rawPeak,
+        animationSpec = AppMotion.effects(380),
+        label = "miniChartScale"
+    )
 
-    Canvas(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(112.dp)
-    ) {
+    Canvas(modifier = modifier) {
         val width = size.width
         val height = size.height
-        val padTop = 8f
-        val padBottom = 6f
-        val usableHeight = (height - padTop - padBottom).coerceAtLeast(1f)
+        if (width <= 1f || height <= 1f) return@Canvas
+        val padTop = height * 0.22f
+        val usableHeight = (height - padTop - 2f).coerceAtLeast(1f)
+        val maxVal = animatedMax.coerceAtLeast(4096f)
 
-        val dash = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
-        listOf(0.25f, 0.55f, 0.85f).forEach { fraction ->
-            val y = padTop + usableHeight * fraction
-            drawLine(
-                color = gridColor,
-                start = Offset(0f, y),
-                end = Offset(width, y),
-                strokeWidth = 1f,
-                pathEffect = dash
-            )
-        }
-
-        val maxVal = max(
-            1024L,
-            max(downHistory.maxOrNull() ?: 0L, upHistory.maxOrNull() ?: 0L)
-        ).toFloat() * 1.15f
-
-        fun buildSmoothPath(values: List<Long>): Path {
-            val path = Path()
-            if (values.isEmpty()) return path
-            if (values.size == 1) {
-                val y = padTop + usableHeight - (values[0] / maxVal) * usableHeight
-                path.moveTo(0f, y)
-                path.lineTo(width, y)
-                return path
-            }
+        val values = if (history.isEmpty()) listOf(0L, 0L) else history
+        val linePath = Path()
+        if (values.size == 1) {
+            val y = padTop + usableHeight - (values[0] / maxVal).coerceIn(0f, 1f) * usableHeight
+            linePath.moveTo(0f, y)
+            linePath.lineTo(width, y)
+        } else {
             val stepX = width / (values.size - 1).coerceAtLeast(1)
-            val points = values.mapIndexed { idx, value ->
+            val points = values.mapIndexed { idx, v ->
                 Offset(
                     x = idx * stepX,
-                    y = padTop + usableHeight - (value / maxVal) * usableHeight
+                    y = padTop + usableHeight - (v / maxVal).coerceIn(0f, 1f) * usableHeight
                 )
             }
-            path.moveTo(points.first().x, points.first().y)
+            linePath.moveTo(points.first().x, points.first().y)
             for (i in 0 until points.size - 1) {
                 val p0 = points[i]
                 val p1 = points[i + 1]
                 val cx = (p0.x + p1.x) / 2f
-                path.cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
+                linePath.cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
             }
-            return path
         }
 
-        if (downHistory.isNotEmpty()) {
-            val linePath = buildSmoothPath(downHistory)
-            val fillPath = Path().apply {
-                addPath(linePath)
-                lineTo(width, height)
-                lineTo(0f, height)
-                close()
-            }
-            drawPath(
-                path = fillPath,
-                brush = Brush.verticalGradient(
-                    colors = listOf(downColor.copy(alpha = 0.26f), Color.Transparent),
-                    startY = 0f,
-                    endY = height
-                )
-            )
-            drawPath(
-                path = linePath,
-                color = downColor,
-                style = Stroke(width = 4f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
+        val fillPath = Path().apply {
+            addPath(linePath)
+            lineTo(width, height)
+            lineTo(0f, height)
+            close()
         }
 
-        if (upHistory.isNotEmpty()) {
-            val upPath = buildSmoothPath(upHistory)
-            drawPath(
-                path = upPath,
-                color = upColor,
-                style = Stroke(width = 3f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawPath(
+            path = fillPath,
+            brush = Brush.verticalGradient(
+                colors = listOf(lineColor.copy(alpha = 0.24f), lineColor.copy(alpha = 0.02f)),
+                startY = padTop,
+                endY = height
             )
-        }
+        )
+        drawPath(
+            path = linePath,
+            color = lineColor.copy(alpha = 0.74f),
+            style = Stroke(width = 3.2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
     }
 }
 
+/**
+ * Clean progress bottom sheet with visual status header and collapsible raw terminal output.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LiveOperationBottomSheet(
     title: String,
     output: String,
     running: Boolean,
+    success: Boolean?,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scrollState = rememberScrollState()
+    var showRawLog by remember(success) { mutableStateOf(success == false) }
 
-    LaunchedEffect(output) {
-        scrollState.animateScrollTo(scrollState.maxValue)
+    LaunchedEffect(output, showRawLog) {
+        if (showRawLog) scrollState.animateScrollTo(scrollState.maxValue)
+    }
+
+    val latestLine = remember(output) {
+        output.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.lastOrNull().orEmpty()
     }
 
     ModalBottomSheet(
         onDismissRequest = { if (!running) onDismiss() },
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
+        SheetToastPortal()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -321,48 +1148,107 @@ fun LiveOperationBottomSheet(
                 .padding(bottom = 28.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (running) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.2.dp,
+                when {
+                    running -> CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        strokeWidth = 2.5.dp,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    Spacer(Modifier.width(10.dp))
+                    success == true -> Icon(
+                        Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    else -> Icon(
+                        Icons.Rounded.ErrorOutline,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(24.dp)
+                    )
                 }
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (latestLine.isNotEmpty()) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = latestLine,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
-            Spacer(Modifier.height(14.dp))
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 160.dp, max = 380.dp),
-                shape = RoundedCornerShape(16.dp),
-                color = AppColors.DarkBg,
-                border = BorderStroke(1.dp, AppColors.DarkOutline)
-            ) {
-                Text(
-                    text = output.ifBlank { stringResource(R.string.op_connecting) },
+
+            if (running) {
+                Spacer(Modifier.height(14.dp))
+                LinearProgressIndicator(
                     modifier = Modifier
-                        .verticalScroll(scrollState)
-                        .padding(14.dp),
-                    color = Color(0xFFD0E3DC),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(999.dp)),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
                 )
             }
-            Spacer(Modifier.height(16.dp))
+
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = { showRawLog = !showRawLog }) {
+                    Text(stringResource(if (showRawLog) R.string.op_hide_log else R.string.op_show_log))
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        imageVector = if (showRawLog) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            AnimatedVisibility(
+                visible = showRawLog,
+                enter = expandVertically(AppMotion.defaultSpatial()) + fadeIn(AppMotion.effects()),
+                exit = shrinkVertically(AppMotion.defaultSpatial()) + fadeOut(AppMotion.effects(140))
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 14.dp)
+                        .heightIn(min = 120.dp, max = 300.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    color = AppColors.TerminalBg
+                ) {
+                    Text(
+                        text = output.ifBlank { stringResource(R.string.op_connecting) },
+                        modifier = Modifier
+                            .verticalScroll(scrollState)
+                            .padding(14.dp),
+                        color = AppColors.TerminalText,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.5.sp,
+                        lineHeight = 17.sp
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(6.dp))
             Button(
                 onClick = onDismiss,
                 enabled = !running,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(16.dp)
             ) {
                 Text(stringResource(if (running) R.string.action_running else R.string.action_done_close))
             }
@@ -370,14 +1256,225 @@ fun LiveOperationBottomSheet(
     }
 }
 
-fun formatBytesPerSec(bytes: Long): String {
+@Stable
+class AppToastController(
+    val toastFlow: StateFlow<ToastEvent?>,
+    val onDismiss: (Long) -> Unit,
+    val activeModalCount: MutableIntState
+)
+
+val LocalAppToastController = compositionLocalOf<AppToastController?> { null }
+
+/**
+ * Root-level isolated toast overlay: collects [AppToastController.toastFlow] in its own leaf scope
+ * so firing/dismissing a toast NEVER recomposes Scaffold or active tabs. Automatically yields
+ * while a ModalBottomSheet is open so [SheetToastPortal] displays the pill above the scrim.
+ */
+@Composable
+fun RootFloatingToastOverlay(modifier: Modifier = Modifier) {
+    val controller = LocalAppToastController.current ?: return
+    if (controller.activeModalCount.intValue > 0) return
+    val toast by controller.toastFlow.collectAsStateWithLifecycle()
+    FloatingPillToastHost(
+        toast = toast,
+        onDismiss = controller.onDismiss,
+        modifier = modifier
+    )
+}
+
+/**
+ * Place inside any ModalBottomSheet content lambda so the Dynamic Floating Pill Toast
+ * floats crisply right below the status bar ABOVE the sheet and its dimmed scrim.
+ */
+@Composable
+fun SheetToastPortal() {
+    val controller = LocalAppToastController.current ?: return
+    DisposableEffect(controller) {
+        controller.activeModalCount.intValue += 1
+        onDispose {
+            controller.activeModalCount.intValue = (controller.activeModalCount.intValue - 1).coerceAtLeast(0)
+        }
+    }
+    val toast by controller.toastFlow.collectAsStateWithLifecycle()
+    var keepPopup by remember { mutableStateOf(false) }
+    LaunchedEffect(toast) {
+        if (toast != null) {
+            keepPopup = true
+        } else if (keepPopup) {
+            delay(280L)
+            keepPopup = false
+        }
+    }
+    if (!keepPopup) return
+
+    val positionProvider = remember {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize
+            ): IntOffset = IntOffset(
+                x = ((windowSize.width - popupContentSize.width) / 2).coerceAtLeast(0),
+                y = 0
+            )
+        }
+    }
+
+    Popup(
+        popupPositionProvider = positionProvider,
+        properties = PopupProperties(
+            focusable = false,
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+            clippingEnabled = false
+        )
+    ) {
+        FloatingPillToastHost(
+            toast = toast,
+            onDismiss = controller.onDismiss
+        )
+    }
+}
+
+/**
+ * Flagship Dynamic Floating Top Pill Toast (inspired by iOS Dynamic Island + Zashboard Mobile Toast):
+ * - Floats below the status bar so it NEVER covers bottom navigation, FABs, or save bars.
+ * - Semantic animated icon badge (Success / Info / Warning / Error) synced cleanly during morphs.
+ * - Smoothly morphs size & content in-place on rapid taps (zero slow Snackbar queueing!) & swipe-up dismiss.
+ */
+@Composable
+fun FloatingPillToastHost(
+    toast: ToastEvent?,
+    onDismiss: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    // Keep last non-null toast briefly so exit transition displays its content smoothly
+    var displayToast by remember { mutableStateOf(toast) }
+    if (toast != null) {
+        displayToast = toast
+    }
+
+    LaunchedEffect(toast?.id) {
+        val active = toast ?: return@LaunchedEffect
+        val durationMs = if (active.tone == ToastTone.ERROR || active.tone == ToastTone.WARNING) 3400L else 2300L
+        delay(durationMs)
+        onDismiss(active.id)
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(top = 10.dp, start = 16.dp, end = 16.dp),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        AnimatedVisibility(
+            visible = toast != null,
+            enter = slideInVertically(AppMotion.expressiveBloom()) { -it * 2 } +
+                scaleIn(AppMotion.expressiveBloom(), initialScale = 0.86f) +
+                fadeIn(AppMotion.effects(160)),
+            exit = slideOutVertically(AppMotion.defaultSpatial()) { -it * 2 } +
+                scaleOut(AppMotion.fastSpatial(), targetScale = 0.92f) +
+                fadeOut(AppMotion.effects(140))
+        ) {
+            val current = displayToast ?: return@AnimatedVisibility
+            val borderAccent by animateColorAsState(
+                targetValue = when (current.tone) {
+                    ToastTone.SUCCESS -> MaterialTheme.colorScheme.primary
+                    ToastTone.INFO -> MaterialTheme.colorScheme.secondary
+                    ToastTone.WARNING -> MaterialTheme.colorScheme.tertiary
+                    ToastTone.ERROR -> MaterialTheme.colorScheme.error
+                },
+                animationSpec = AppMotion.effects(220),
+                label = "toastBorderAccent"
+            )
+
+            Surface(
+                modifier = Modifier
+                    .widthIn(min = 136.dp, max = 356.dp)
+                    .animateContentSize(animationSpec = AppMotion.defaultSpatial())
+                    .pointerInput(current.id) {
+                        detectVerticalDragGestures { _, dragAmount ->
+                            if (dragAmount < -10f) onDismiss(current.id)
+                        }
+                    }
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable { onDismiss(current.id) },
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                shadowElevation = 12.dp,
+                border = BorderStroke(0.9.dp, borderAccent.copy(alpha = 0.34f))
+            ) {
+                AnimatedContent(
+                    targetState = current,
+                    transitionSpec = {
+                        (fadeIn(AppMotion.effects(180)) +
+                            slideInVertically(AppMotion.fastSpatial()) { it / 3 } +
+                            scaleIn(AppMotion.fastSpatial(), initialScale = 0.94f)) togetherWith
+                            (fadeOut(AppMotion.effects(110)) +
+                                slideOutVertically(AppMotion.effects(110)) { -it / 3 })
+                    },
+                    label = "toastPillMorph"
+                ) { item ->
+                    val itemAccent = when (item.tone) {
+                        ToastTone.SUCCESS -> MaterialTheme.colorScheme.primary
+                        ToastTone.INFO -> MaterialTheme.colorScheme.secondary
+                        ToastTone.WARNING -> MaterialTheme.colorScheme.tertiary
+                        ToastTone.ERROR -> MaterialTheme.colorScheme.error
+                    }
+                    val itemIcon = when (item.tone) {
+                        ToastTone.SUCCESS -> Icons.Rounded.CheckCircle
+                        ToastTone.INFO -> Icons.Rounded.Bolt
+                        ToastTone.WARNING -> Icons.Rounded.WarningAmber
+                        ToastTone.ERROR -> Icons.Rounded.ErrorOutline
+                    }
+                    Row(
+                        modifier = Modifier.padding(start = 10.dp, end = 16.dp, top = 9.dp, bottom = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(itemAccent.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = itemIcon,
+                                contentDescription = null,
+                                tint = itemAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = item.message,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+fun formatSpeedParts(bytes: Long): Pair<String, String> {
     val v = bytes.coerceAtLeast(0L).toDouble()
     return when {
-        v < 1024 -> String.format(Locale.US, "%.0f B/s", v)
-        v < 1024 * 1024 -> String.format(Locale.US, "%.1f KB/s", v / 1024)
-        v < 1024 * 1024 * 1024 -> String.format(Locale.US, "%.2f MB/s", v / (1024 * 1024))
-        else -> String.format(Locale.US, "%.2f GB/s", v / (1024 * 1024 * 1024))
+        v < 1024 -> String.format(Locale.US, "%.0f", v) to "B/s"
+        v < 1024 * 1024 -> String.format(Locale.US, "%.1f", v / 1024) to "KB/s"
+        v < 1024 * 1024 * 1024 -> String.format(Locale.US, "%.2f", v / (1024 * 1024)) to "MB/s"
+        else -> String.format(Locale.US, "%.2f", v / (1024 * 1024 * 1024)) to "GB/s"
     }
+}
+
+fun formatBytesPerSecCompact(bytes: Long): String {
+    val (v, u) = formatSpeedParts(bytes)
+    return "$v $u"
 }
 
 fun formatBytes(bytes: Long): String {
@@ -387,5 +1484,22 @@ fun formatBytes(bytes: Long): String {
         v < 1024 * 1024 -> String.format(Locale.US, "%.1f KB", v / 1024)
         v < 1024 * 1024 * 1024 -> String.format(Locale.US, "%.2f MB", v / (1024 * 1024))
         else -> String.format(Locale.US, "%.2f GB", v / (1024 * 1024 * 1024))
+    }
+}
+
+fun formatClockTime(epochMs: Long): String {
+    if (epochMs <= 0L) return "—"
+    return runCatching {
+        SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(epochMs))
+    }.getOrDefault("—")
+}
+
+fun formatElapsedCompact(startEpochMs: Long): String {
+    if (startEpochMs <= 0L) return "—"
+    val sec = ((System.currentTimeMillis() - startEpochMs) / 1000L).coerceAtLeast(0L)
+    return when {
+        sec < 60L -> "${sec}s"
+        sec < 3600L -> "${sec / 60}m ${sec % 60}s"
+        else -> "${sec / 3600}h ${(sec % 3600) / 60}m"
     }
 }

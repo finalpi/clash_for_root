@@ -1,3 +1,13 @@
+#### Changelog v1.13.0 - 24-12-26
+- Overhaul native Android companion app architecture and Material 3 design system: isolated `StateFlow` slices (eliminating 1Hz root recomposition storms), Obsidian Dark & Porcelain Light tonal ladders, Seal-inspired Shared Axis motion, FlClash 9-lobed Bloom power toggle, M3 Connected button groups, and shimmer loading skeletons
+- Redesign **Proxies** screen with a Strategy Group Board (primary routing chain hero card, 2-column latency health overview) and an 88%-height Focus Node Picker sheet supporting full-width 1-column node names, nested sub-group breadcrumb drill-down, one-tap speedtest, locate-active, and inline start transition
+- Add real-time **Requests** traffic monitor tab backed by Mihomo `/connections` with per-connection live speed calculation, Active/Closed/All tabs, Proxy/Direct/Reject route filters, search, pause/resume, sort cycling, detailed routing chain inspection sheet, and single/bulk disconnect
+- Redesign **Profiles** screen into a full Multi-Subscription Manager (`/data/adb/clash/mihomo/profiles/`) with automatic legacy migration, HTTP `Subscription-Userinfo` quota bars & expiry countdowns, `Content-Disposition` auto-naming, clipboard URL auto-detection, one-tap validated switching with rollback, and `settings.ini` sync
+- Replace Material `Snackbar` with a Dynamic Floating Top Pill Toast (`FloatingPillToastHost` + `SheetToastPortal` floating above modal bottom sheets), and add a dedicated **Wi-Fi SSID Rules** manager backed by live `current_ssid` detection in `webui.service`
+- Fix BusyBox `awk` compatibility in `prepare_mihomo` (`clash.service`) that prevented startup on KernelSU BusyBox `v1.36.1.1`
+- Fix blank embedded Zashboard WebView by enforcing `MATCH_PARENT` `LayoutParams` for `h-dvh` layouts and isolating the WebView from `AnimatedContent` alpha layers
+- Update documentation to English-first I18N (`README.md` + `README_zh.md`) with localized UI preview screenshots
+
 #### Changelog v1.12.2 - 24-12-26
 - Replace companion app launcher icon with the new Aurora Cat-Ear Portal design across all Android densities (`mdpi`–`xxxhdpi` WebP adaptive foreground, legacy & round icons)
 - Add native Android 13+ `<monochrome>` themed vector icon layer for Material You launchers

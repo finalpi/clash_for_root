@@ -2,8 +2,10 @@ package com.finalpi.clashformagisk.data
 
 import android.graphics.drawable.Drawable
 import androidx.annotation.StringRes
+import androidx.compose.runtime.Immutable
 import com.finalpi.clashformagisk.R
 
+@Immutable
 data class ShellResult(
     val exitCode: Int,
     val stdout: String,
@@ -14,6 +16,7 @@ data class ShellResult(
         get() = listOf(stdout.trim(), stderr.trim()).filter { it.isNotEmpty() }.joinToString("\n")
 }
 
+@Immutable
 data class ModuleStatus(
     val running: Boolean = false,
     val pid: String = "",
@@ -25,6 +28,7 @@ data class ModuleStatus(
     val panelUrl: String = "http://127.0.0.1:9090/ui/"
 )
 
+@Immutable
 data class ModuleSettings(
     val networkMode: String = "tproxy",
     val ipv6: Boolean = false,
@@ -44,6 +48,13 @@ data class ModuleSettings(
     val wifiSsids: List<String> = emptyList()
 )
 
+@Immutable
+data class WifiNetworkInfo(
+    val savedSsids: List<String> = emptyList(),
+    val currentSsid: String = ""
+)
+
+@Immutable
 data class KernelInfo(
     val current: String = "",
     val latest: String = "",
@@ -52,6 +63,7 @@ data class KernelInfo(
     val checked: Boolean = false
 )
 
+@Immutable
 data class ControllerConfig(
     val host: String = "127.0.0.1",
     val port: Int = 9090,
@@ -66,6 +78,7 @@ data class ControllerConfig(
         }
 }
 
+@Immutable
 data class ProxyNode(
     val name: String,
     val type: String,
@@ -73,6 +86,7 @@ data class ProxyNode(
     val isGroup: Boolean = false
 )
 
+@Immutable
 data class ProxyGroup(
     val name: String,
     val type: String,
@@ -85,12 +99,41 @@ data class ProxyGroup(
             type.equals("URLTest", ignoreCase = true)
 }
 
+@Immutable
 data class ProxyOverview(
     val outboundMode: String = "rule",
     val groups: List<ProxyGroup> = emptyList(),
     val nodes: Map<String, ProxyNode> = emptyMap()
-)
+) {
+    /**
+     * Resolves a proxy group's active selection recursively down to the leaf proxy node
+     * (e.g. "🚀 节点选择" -> "🇭🇰 香港节点" -> "香港 01"), guarded against cycles.
+     */
+    fun resolveLeafNode(startName: String, maxDepth: Int = 8): String {
+        return resolveChain(startName, maxDepth).lastOrNull() ?: startName
+    }
 
+    /**
+     * Returns the full routing chain starting from [startName] down to the leaf node.
+     */
+    fun resolveChain(startName: String, maxDepth: Int = 8): List<String> {
+        val groupLookup = groups.associateBy { it.name }
+        val chain = ArrayList<String>(4)
+        var current = startName
+        val visited = HashSet<String>()
+        var depth = 0
+        while (depth < maxDepth && current.isNotBlank() && visited.add(current)) {
+            chain.add(current)
+            val g = groupLookup[current] ?: break
+            if (g.now.isBlank()) break
+            current = g.now
+            depth++
+        }
+        return chain
+    }
+}
+
+@Immutable
 data class TrafficState(
     val downBytesPerSec: Long = 0L,
     val upBytesPerSec: Long = 0L,
@@ -101,6 +144,7 @@ data class TrafficState(
     val upHistory: List<Long> = emptyList()
 )
 
+@Immutable
 data class SiteLatency(
     val label: String,
     val url: String,
@@ -109,18 +153,162 @@ data class SiteLatency(
     val loading: Boolean = false
 )
 
+@Immutable
 data class AppFilterConfig(
     val mode: String = "blacklist", // blacklist or whitelist
     val selectedPackages: Set<String> = emptySet(),
     val preservedScopedEntries: Set<String> = emptySet() // Explicit user:package lines (e.g. 999:com.example)
 )
 
+@Immutable
 data class InstalledAppItem(
     val packageName: String,
     val label: String,
     val isSystem: Boolean,
     val icon: Drawable? = null
 )
+
+@Immutable
+data class ThemePrefs(
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val dynamicColor: Boolean = false
+)
+
+enum class ThemeMode {
+    SYSTEM,
+    DARK,
+    LIGHT
+}
+
+enum class ProxyViewMode {
+    BOARD,
+    TABS
+}
+
+enum class ProxySortMode {
+    DEFAULT,
+    DELAY,
+    NAME
+}
+
+enum class ToastTone {
+    SUCCESS,
+    INFO,
+    WARNING,
+    ERROR
+}
+
+@Immutable
+data class ToastEvent(
+    val id: Long,
+    val message: String,
+    val tone: ToastTone = ToastTone.INFO
+)
+
+@Immutable
+data class ConnectionItem(
+    val id: String,
+    val host: String,
+    val destinationIp: String = "",
+    val destinationPort: String = "",
+    val sourceIp: String = "",
+    val sourcePort: String = "",
+    val network: String = "TCP",
+    val inboundType: String = "",
+    val process: String = "",
+    val rule: String = "",
+    val rulePayload: String = "",
+    val chains: List<String> = emptyList(), // Ordered group -> ... -> outbound leaf
+    val uploadBytes: Long = 0L,
+    val downloadBytes: Long = 0L,
+    val uploadSpeed: Long = 0L,
+    val downloadSpeed: Long = 0L,
+    val startIso: String = "",
+    val startEpochMs: Long = 0L,
+    val active: Boolean = true
+) {
+    val displayTarget: String
+        get() {
+            val base = host.ifBlank { destinationIp.ifBlank { "—" } }
+            return if (destinationPort.isNotBlank() && !base.endsWith(":$destinationPort")) {
+                "$base:$destinationPort"
+            } else {
+                base
+            }
+        }
+
+    val finalOutbound: String
+        get() = chains.lastOrNull().orEmpty()
+
+    val routeCategory: ConnectionRouteFilter
+        get() {
+            val leaf = finalOutbound.uppercase()
+            return when {
+                leaf == "DIRECT" -> ConnectionRouteFilter.DIRECT
+                leaf.startsWith("REJECT") || leaf == "DROP" || leaf == "BLOCK" -> ConnectionRouteFilter.REJECT
+                else -> ConnectionRouteFilter.PROXY
+            }
+        }
+
+    val totalBytes: Long get() = uploadBytes + downloadBytes
+    val totalSpeed: Long get() = uploadSpeed + downloadSpeed
+}
+
+@Immutable
+data class ConnectionsSnapshot(
+    val downloadTotal: Long = 0L,
+    val uploadTotal: Long = 0L,
+    val connections: List<ConnectionItem> = emptyList()
+)
+
+enum class ConnectionFilterTab {
+    ACTIVE,
+    CLOSED,
+    ALL
+}
+
+enum class ConnectionRouteFilter {
+    ALL,
+    PROXY,
+    DIRECT,
+    REJECT
+}
+
+enum class ConnectionSortMode {
+    TIME,
+    TRAFFIC,
+    SPEED
+}
+
+@Immutable
+data class SubscriptionUsage(
+    val upload: Long = 0L,
+    val download: Long = 0L,
+    val total: Long = 0L,
+    val expireEpochSec: Long = 0L
+) {
+    val used: Long get() = (upload + download).coerceAtLeast(0L)
+    val hasTraffic: Boolean get() = total > 0L
+    val progress: Float
+        get() = if (total > 0L) (used.toDouble() / total.toDouble()).toFloat().coerceIn(0f, 1f) else 0f
+}
+
+@Immutable
+data class SubscriptionProfile(
+    val id: String,
+    val name: String,
+    val url: String = "",
+    val isLocal: Boolean = false,
+    val updatedAtMs: Long = 0L,
+    val usage: SubscriptionUsage? = null,
+    val webPageUrl: String = "",
+    val updateIntervalHours: Int = 0,
+    val nodeCount: Int = 0,
+    val hasLocalFile: Boolean = false
+) {
+    val hostLabel: String
+        get() = runCatching { java.net.URI(url).host.orEmpty() }.getOrDefault("")
+}
 
 enum class LogSource(@StringRes val labelRes: Int, val path: String) {
     RUNS(R.string.log_runs, "/data/adb/clash/run/runs.log"),

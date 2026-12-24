@@ -107,13 +107,23 @@ class ModuleRepository(private val context: Context) {
         return ControllerConfig(host = "127.0.0.1", port = port, secret = secret)
     }
 
-    suspend fun fetchSavedSsids(): Result<List<String>> {
+    suspend fun fetchWifiNetworks(): Result<WifiNetworkInfo> {
         val res = RootShell.exec("$WEBUI_SERVICE saved-ssids", rootError())
         if (!res.isSuccess) return Result.failure(IllegalStateException(res.combinedOutput.ifBlank { context.getString(R.string.err_saved_ssids_failed) }))
         val p = RootShell.parseBase64Pairs(res.stdout)
         val list = p["saved_ssids"].orEmpty()
             .lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
-        return Result.success(list)
+        var current = p["current_ssid"].orEmpty().trim()
+        // Fallback for devices still running an older webui.service without current_ssid emission
+        if (current.isEmpty() && !p.containsKey("current_ssid")) {
+            val statusRes = RootShell.exec(
+                """cmd wifi status 2>/dev/null | busybox awk -F'"' '/Wifi is connected to "/ && ${'$'}2 != "" && ${'$'}2 != "<unknown ssid>" {print ${'$'}2; exit}'"""
+            )
+            if (statusRes.isSuccess) {
+                current = statusRes.stdout.trim()
+            }
+        }
+        return Result.success(WifiNetworkInfo(savedSsids = list, currentSsid = current))
     }
 
     suspend fun saveSetting(key: String, value: String): ShellResult {

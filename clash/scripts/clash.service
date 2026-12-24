@@ -201,6 +201,11 @@ prepare_mihomo() {
       match(s, /^[ ]*/)
       return RLENGTH
     }
+    function spaces(n,    s, i) {
+      s = ""
+      for (i = 0; i < n; i++) s = s " "
+      return s
+    }
     NR == FNR {
       if ($0 ~ /^[[:space:]]*#/ || $0 ~ /^[[:space:]]*$/) next
       if ($0 ~ /^[^[:space:]][^:]*:/) {
@@ -271,8 +276,8 @@ prepare_mihomo() {
       if (dns_indent == 0) dns_indent = 2
       if (tun_indent == 0) tun_indent = 2
       if (sniffer_indent == 0) sniffer_indent = 2
-      dns_pad = sprintf("%*s", dns_indent, "")
-      tun_pad = sprintf("%*s", tun_indent, "")
+      dns_pad = spaces(dns_indent)
+      tun_pad = spaces(tun_indent)
       need_redir_host = (force_redir_host == 1 && (dns_enhanced_val == "fake-ip" || !dns_has_enhanced)) ? 1 : 0
     }
 
@@ -355,7 +360,7 @@ prepare_mihomo() {
       if (section == "dns" && !dns_is_flow && ind == dns_indent) {
         if ($0 ~ /^[ ]+enable:[[:space:]]*false([[:space:]]|$|#)/) {
           sub(/false/, "true")
-        } else if ($0 ~ /^[ ]+listen:[[:space:]]*["'\'']?(0\.0\.0\.0|127\.0\.0\.1|\[::\]|):53(["'\'']|[[:space:]]|$|#)/) {
+        } else if ($0 ~ /^[ ]+listen:[[:space:]]*["'\'']?(0\.0\.0\.0|127\.0\.0\.1|\[::\])?:53(["'\'']|[[:space:]]|$|#)/) {
           print dns_pad "listen: 0.0.0.0:1053"
           next
         } else if ($0 ~ /^[ ]+listen:[[:space:]]*["'\'']?127\.0\.0\.1:[0-9]+/) {

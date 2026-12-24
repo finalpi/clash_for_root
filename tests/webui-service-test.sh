@@ -90,8 +90,12 @@ latest_kernel="$(grep '^latest=' <<<"${kernel_output}" | cut -d= -f2- | base64 -
 [[ "${latest_kernel}" == "v9.9.9" ]]
 
 wifi_output=$'Network Id SSID Security type\n0            Home WiFi                        WPA2_PSK\n1            Cafe Guest                       WPA3_SAE\n2            Home WiFi                        WPA2_PSK'
-saved_wifi_output="$(SAVED_WIFI_OUTPUT="${wifi_output}" bash "${control}" saved-ssids | grep '^saved_ssids=' | cut -d= -f2- | base64 -d)"
+wifi_status_output=$'Wifi is enabled\nWifi is connected to "Home WiFi"\nWifiInfo: SSID: "Home WiFi"'
+saved_wifi_raw="$(SAVED_WIFI_OUTPUT="${wifi_output}" CURRENT_WIFI_OUTPUT="${wifi_status_output}" bash "${control}" saved-ssids)"
+saved_wifi_output="$(grep '^saved_ssids=' <<<"${saved_wifi_raw}" | cut -d= -f2- | base64 -d)"
+current_wifi_output="$(grep '^current_ssid=' <<<"${saved_wifi_raw}" | cut -d= -f2- | base64 -d)"
 [[ "${saved_wifi_output}" == $'Home WiFi\nCafe Guest' ]]
+[[ "${current_wifi_output}" == "Home WiFi" ]]
 
 export PATH="${test_dir}/bin:${PATH}"
 export TEST_SUBS_MODE=1
