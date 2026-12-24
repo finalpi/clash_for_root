@@ -98,6 +98,7 @@ data class ProfilesUiState(
 data class MainUiState(
     val rootChecked: Boolean = false,
     val hasRoot: Boolean = true,
+    val statusLoaded: Boolean = false,
     val refreshing: Boolean = false,
     val serviceTransition: String? = null, // "start", "stop", "restart"
     val status: ModuleStatus = ModuleStatus(),
@@ -287,7 +288,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             refreshCoreState()
             launch { refreshKernelInfo() }
-            launch { refreshLatencies() }
+            if (_uiState.value.status.running || _uiState.value.status.hasValidConfig) {
+                launch { refreshLatencies() }
+            }
             reconcileMonitors()
         }
     }
@@ -354,7 +357,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         _uiState.update { state ->
             var next = state.copy(controller = controller)
-            statusResult.onSuccess { st -> next = next.copy(status = st) }
+            statusResult.onSuccess { st -> next = next.copy(status = st, statusLoaded = true) }
             settingsResult.onSuccess { cfg -> next = next.copy(settings = cfg) }
             next
         }
@@ -732,6 +735,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             refreshCoreState()
             if (result.isSuccess) {
                 showToast(str(R.string.op_done, title), ToastTone.SUCCESS)
+                if (action == "start" || action == "restart") {
+                    launch { refreshLatencies() }
+                }
             } else {
                 val finalOutput = result.combinedOutput.ifBlank {
                     str(R.string.op_failed_fallback, result.exitCode)
@@ -844,7 +850,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (result.isSuccess) ToastTone.SUCCESS else ToastTone.ERROR
             )
             refreshCoreState()
+            if (subcommand == "all" || subcommand == "upkernel" || subcommand == "upmihomo") {
+                refreshKernelInfo()
+            }
         }
+    }
+
+    fun installCoreEssentials() {
+        runToolAction("all", R.string.op_setup_install_core)
     }
 
     fun saveSettings(newSettings: ModuleSettings, restartAfter: Boolean) {

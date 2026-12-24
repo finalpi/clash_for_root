@@ -138,6 +138,8 @@ import java.util.Locale
 fun ProfilesScreen(
     state: MainUiState,
     profilesStateFlow: StateFlow<ProfilesUiState>,
+    autoOpenAddSheet: Boolean = false,
+    onAutoOpenAddSheetConsumed: () -> Unit = {},
     onAddProfile: (name: String, url: String, activateNow: Boolean, onCompleted: () -> Unit) -> Unit,
     onEditProfile: (id: String, name: String, url: String, onCompleted: () -> Unit) -> Unit,
     onActivateProfile: (String) -> Unit,
@@ -169,6 +171,13 @@ fun ProfilesScreen(
     val configCopiedMsg = stringResource(R.string.config_copied)
     val subCopiedMsg = stringResource(R.string.sub_url_copied)
     val defaultConfigTitle = stringResource(R.string.config_viewer_title)
+
+    LaunchedEffect(autoOpenAddSheet) {
+        if (autoOpenAddSheet) {
+            showAddSheet = true
+            onAutoOpenAddSheetConsumed()
+        }
+    }
 
     if (showAddSheet || editingProfile != null) {
         val editing = editingProfile

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Clash for Magisk</string>
+    <string name="app_name">Clash for Root</string>
 
     <!-- 底部导航 -->
     <string name="tab_overview">概览</string>
@@ -27,10 +27,32 @@
     <string name="action_delete">删除</string>
     <string name="action_open_browser">浏览器打开</string>
 
-    <!-- Root -->
+    <!-- Root 与新手引导 -->
     <string name="root_missing_title">未获取 Root 权限</string>
     <string name="root_missing_desc">请在 Magisk / KernelSU / APatch 中授予本应用 Root 权限。</string>
+    <string name="root_missing_ksu_hint">Magisk 会自动弹窗授权；KernelSU / APatch 请在管理器「超级用户」中开启 Clash for Root 授权。</string>
+    <string name="root_open_manager">打开 %1$s</string>
     <string name="root_missing_toast">未获取到 Root 权限，请在 Root 管理器中授权</string>
+    <string name="setup_title">新手引导</string>
+    <string name="setup_progress">已完成 %1$d/%2$d</string>
+    <string name="setup_step_root_title">授予 Root 权限</string>
+    <string name="setup_step_root_done">已获取 Root 权限</string>
+    <string name="setup_step_core_title">安装 Mihomo 内核</string>
+    <string name="setup_step_core_desc">一键下载 Mihomo 内核、GeoX 规则库和 Web 面板。</string>
+    <string name="setup_step_core_done">已安装内核（%1$s）</string>
+    <string name="setup_step_core_done_generic">Mihomo 内核已就绪</string>
+    <string name="setup_step_core_btn">一键安装</string>
+    <string name="setup_step_sub_title">添加首个订阅</string>
+    <string name="setup_step_sub_desc">粘贴 Clash / Mihomo 订阅链接，自动拉取并校验配置。</string>
+    <string name="setup_step_sub_done">订阅配置已就绪</string>
+    <string name="setup_step_sub_btn">添加订阅</string>
+    <string name="setup_step_start_title">启动透明代理</string>
+    <string name="setup_step_start_desc">准备工作已全部完成，点击即可开启全局透明代理。</string>
+    <string name="setup_step_start_btn">立即启动</string>
+    <string name="setup_mirror_chip">ghfast.top 镜像加速</string>
+    <string name="setup_need_core_toast">请先安装 Mihomo 内核再启动服务</string>
+    <string name="setup_need_sub_toast">请先添加并启用一个订阅配置</string>
+    <string name="status_setup_needed_sub">请先完成上方新手引导</string>
 
     <!-- 概览 -->
     <string name="status_running">运行中</string>
@@ -356,6 +378,7 @@
     <string name="op_restart">重启 Mihomo</string>
     <string name="op_subscription">更新订阅</string>
     <string name="op_kernel">更新 Mihomo 内核</string>
+    <string name="op_setup_install_core">安装 Mihomo 内核与资源</string>
     <string name="op_geox">更新 GeoX</string>
     <string name="op_zashboard">更新面板</string>
     <string name="op_apply_settings">应用设置并重启</string>

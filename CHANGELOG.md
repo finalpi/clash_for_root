@@ -1,3 +1,10 @@
+#### Changelog v1.14.0 - 25-12-26
+- Rename project & module branding to **Clash for Root** (`clash_for_root`, CLI `/dev/cfr` with `/dev/cfm` compatibility alias) to reflect full Magisk, KernelSU, and APatch support, while preserving the Android `applicationId` and automatically migrating legacy `clash_for_magisk` / `box_for_magisk` / `box_for_root` installations without duplicating icons or losing Root grants
+- Add an intelligent **Quick Setup Checklist** card on the Overview screen for fresh installations (auto-detects installed Magisk / KernelSU / KernelSU Next / SukiSU / APatch with 1-tap launcher + Superuser hint, 1-tap Mihomo core + GeoX + Zashboard install with inline `ghfast.top` mirror chip, direct jump into the Add Subscription sheet, and 1-tap start) that collapses cleanly once ready and stays completely hidden for existing users
+- Add pre-flight start & quick-update guards so tapping Start or Update Subscription before installing the core or adding a subscription opens the exact required step with a clear floating pill toast instead of a raw shell error
+- Streamline `customize.sh` flash experience to 2 clear bilingual (EN/ZH) volume-key prompts with safe unattended defaults (auto-download core + assets on fresh install; preserve existing binary and `settings.ini` by default on upgrades)
+- Clean default `settings.ini` (remove fake `127.0.0.1:12345` subscription URLs and placeholder Wi-Fi SSIDs; enable `update_geo`, `renew`, and `update_subscription` by default), fix manual `clash.tool geox`, filter legacy placeholders on profile migration, emit `mihomo_installed` & `has_valid_config` in `webui.service status`, skip noisy boot startup errors on unconfigured fresh installs, and avoid auto-probing connectivity while idle without a config
+
 #### Changelog v1.13.1 - 25-12-26
 - Upgrade `RootShell` to a persistent interactive `su` session (subshell-isolated with automatic recovery) while keeping slow network/restart actions on isolated processes, eliminating repeated `su` fork overhead
 - Batch `saveAllSettings` into a single diffed root invocation so toggling settings writes only changed keys

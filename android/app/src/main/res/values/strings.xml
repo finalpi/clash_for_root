@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Clash for Magisk</string>
+    <string name="app_name">Clash for Root</string>
 
     <!-- Navigation tabs -->
     <string name="tab_overview">Overview</string>
@@ -27,10 +27,32 @@
     <string name="action_delete">Delete</string>
     <string name="action_open_browser">Open in browser</string>
 
-    <!-- Root -->
+    <!-- Root & First-Time Setup -->
     <string name="root_missing_title">Root access required</string>
     <string name="root_missing_desc">Grant Root permission in Magisk, KernelSU or APatch.</string>
+    <string name="root_missing_ksu_hint">Magisk prompts automatically. On KernelSU / APatch, open Manager → Superuser and allow Clash for Root.</string>
+    <string name="root_open_manager">Open %1$s</string>
     <string name="root_missing_toast">Root access denied. Please grant permission in your root manager.</string>
+    <string name="setup_title">Quick Setup</string>
+    <string name="setup_progress">%1$d/%2$d ready</string>
+    <string name="setup_step_root_title">Grant Root access</string>
+    <string name="setup_step_root_done">Root permission granted</string>
+    <string name="setup_step_core_title">Install Mihomo core</string>
+    <string name="setup_step_core_desc">Downloads Mihomo core, GeoX rules and Web dashboard in one tap.</string>
+    <string name="setup_step_core_done">Core installed (%1$s)</string>
+    <string name="setup_step_core_done_generic">Mihomo core ready</string>
+    <string name="setup_step_core_btn">Install</string>
+    <string name="setup_step_sub_title">Add first subscription</string>
+    <string name="setup_step_sub_desc">Import a Clash / Mihomo URL with automatic validation.</string>
+    <string name="setup_step_sub_done">Configuration ready</string>
+    <string name="setup_step_sub_btn">Add Sub</string>
+    <string name="setup_step_start_title">Start transparent proxy</string>
+    <string name="setup_step_start_desc">Everything is ready — turn on Clash for Root now.</string>
+    <string name="setup_step_start_btn">Start</string>
+    <string name="setup_mirror_chip">ghfast.top mirror</string>
+    <string name="setup_need_core_toast">Install the Mihomo core first before starting</string>
+    <string name="setup_need_sub_toast">Add a subscription config first before starting</string>
+    <string name="status_setup_needed_sub">Complete quick setup above</string>
 
     <!-- Overview -->
     <string name="status_running">Running</string>
@@ -356,6 +378,7 @@
     <string name="op_restart">Restart Mihomo</string>
     <string name="op_subscription">Update Subscription</string>
     <string name="op_kernel">Update Mihomo Core</string>
+    <string name="op_setup_install_core">Install Mihomo Core &amp; Assets</string>
     <string name="op_geox">Update GeoX</string>
     <string name="op_zashboard">Update Dashboard UI</string>
     <string name="op_apply_settings">Apply Settings &amp; Restart</string>

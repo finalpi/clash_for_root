@@ -7,7 +7,8 @@ fi
 
 export PATH="/data/adb/magisk:/data/adb/ksu/bin:/data/adb/ap/bin:$PATH:/data/data/com.termux/files/usr/bin"
 
-module_dir="/data/adb/modules/clash_for_magisk"
+module_dir="/data/adb/modules/clash_for_root"
+[ -d "${module_dir}" ] || module_dir="/data/adb/modules/clash_for_magisk"
 base_dir="/data/adb/clash"
 variab_dir="${base_dir}/run/variab"
 log_file="${base_dir}/run/netswitch.log"

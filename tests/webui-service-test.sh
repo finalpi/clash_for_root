@@ -23,10 +23,23 @@ control="${repo_dir}/clash/scripts/webui.service"
 settings_output="$(bash "${control}" settings)"
 grep -q '^network_mode=' <<<"${settings_output}"
 grep -q '^subscription_urls=' <<<"${settings_output}"
+default_urls="$(grep '^subscription_urls=' <<<"${settings_output}" | cut -d= -f2- | base64 -d)"
+default_ssids="$(grep '^wifi_ssids=' <<<"${settings_output}" | cut -d= -f2- | base64 -d)"
+[[ -z "${default_urls}" ]]
+[[ -z "${default_ssids}" ]]
 if grep -q '^bin_name=' <<<"${settings_output}"; then
   echo "bin_name should not be exposed as an editable setting" >&2
   exit 1
 fi
+
+# Fresh unconfigured state: no mihomo binary and comment-only config.yaml
+mkdir -p "${test_dir}/mihomo"
+printf '# placeholder comment only\n# second comment\n' > "${test_dir}/mihomo/config.yaml"
+fresh_status="$(bash "${control}" status)"
+fresh_installed="$(grep '^mihomo_installed=' <<<"${fresh_status}" | cut -d= -f2- | base64 -d)"
+fresh_valid_cfg="$(grep '^has_valid_config=' <<<"${fresh_status}" | cut -d= -f2- | base64 -d)"
+[[ "${fresh_installed}" == "false" ]]
+[[ "${fresh_valid_cfg}" == "false" ]]
 
 bash "${control}" set ipv6 dHJ1ZQ== >/dev/null
 grep -q '^ipv6="true"$' "${test_dir}/settings.ini"
@@ -106,9 +119,13 @@ status_output="$(bash "${control}" status)"
 core_value="$(grep '^core=' <<<"${status_output}" | cut -d= -f2- | base64 -d)"
 config_path_value="$(grep '^config_path=' <<<"${status_output}" | cut -d= -f2- | base64 -d)"
 panel_url_value="$(grep '^panel_url=' <<<"${status_output}" | cut -d= -f2- | base64 -d)"
+installed_value="$(grep '^mihomo_installed=' <<<"${status_output}" | cut -d= -f2- | base64 -d)"
+valid_cfg_value="$(grep '^has_valid_config=' <<<"${status_output}" | cut -d= -f2- | base64 -d)"
 [[ "${core_value}" == "mihomo" ]]
 [[ "${config_path_value}" == "${test_dir}/mihomo/config.yaml" ]]
 [[ "${panel_url_value}" == "http://127.0.0.1:9090/ui/" ]]
+[[ "${installed_value}" == "true" ]]
+[[ "${valid_cfg_value}" == "true" ]]
 
 bash "${control}" subscription >/dev/null
 grep -q 'downloaded fixture' "${test_dir}/mihomo/config.yaml"

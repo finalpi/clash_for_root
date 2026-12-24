@@ -38,11 +38,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.finalpi.clashformagisk.data.ToastTone
 import com.finalpi.clashformagisk.ui.MainViewModel
 import com.finalpi.clashformagisk.ui.components.AppMotion
 import com.finalpi.clashformagisk.ui.components.AppToastController
@@ -114,7 +116,48 @@ private fun ClashForMagiskApp(viewModel: MainViewModel) {
     var activeTab by remember { mutableStateOf(MainTab.OVERVIEW) }
     var subScreen by remember { mutableStateOf(SubScreen.NONE) }
     var showKernelSheet by remember { mutableStateOf(false) }
+    var pendingOpenAddProfile by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
+
+    fun openAddProfileFlow() {
+        pendingOpenAddProfile = true
+        activeTab = MainTab.PROFILES
+    }
+
+    fun handleStartProxy() {
+        val st = viewModel.uiState.value
+        if (!st.hasRoot) {
+            viewModel.showToast(context.getString(R.string.root_missing_toast), ToastTone.ERROR)
+            return
+        }
+        val coreInstalled = st.status.mihomoInstalled && st.kernelInfo.current != "not-installed"
+        val hasConfig = st.status.hasValidConfig || viewModel.profilesState.value.profiles.any { it.hasLocalFile }
+        when {
+            st.statusLoaded && !coreInstalled -> {
+                viewModel.showToast(context.getString(R.string.setup_need_core_toast), ToastTone.WARNING)
+                showKernelSheet = true
+            }
+            st.statusLoaded && !hasConfig -> {
+                viewModel.showToast(context.getString(R.string.setup_need_sub_toast), ToastTone.WARNING)
+                openAddProfileFlow()
+            }
+            else -> viewModel.runInlineServiceToggle("start", R.string.op_start)
+        }
+    }
+
+    fun handleUpdateSubscriptionQuick() {
+        val pState = viewModel.profilesState.value
+        val st = viewModel.uiState.value
+        val hasAnySub = pState.profiles.any { !it.isLocal && it.url.isNotBlank() } ||
+            st.settings.subscriptionUrls.isNotEmpty()
+        if (!hasAnySub) {
+            viewModel.showToast(context.getString(R.string.setup_need_sub_toast), ToastTone.INFO)
+            openAddProfileFlow()
+        } else {
+            viewModel.updateActiveSubscriptionQuick()
+        }
+    }
     val activeModalCount = remember { mutableIntStateOf(0) }
     val toastController = remember(viewModel) {
         AppToastController(
@@ -284,10 +327,10 @@ private fun ClashForMagiskApp(viewModel: MainViewModel) {
                                         listState = overviewListState,
                                         onRefreshAll = viewModel::refreshAll,
                                         onRetryRoot = viewModel::bootstrap,
-                                        onStart = { viewModel.runInlineServiceToggle("start", R.string.op_start) },
+                                        onStart = ::handleStartProxy,
                                         onStop = { viewModel.runInlineServiceToggle("stop", R.string.op_stop) },
                                         onRestart = { viewModel.runInlineServiceToggle("restart", R.string.op_restart) },
-                                        onUpdateSubscription = viewModel::updateActiveSubscriptionQuick,
+                                        onUpdateSubscription = ::handleUpdateSubscriptionQuick,
                                         onSwitchOutboundMode = viewModel::switchOutboundMode,
                                         onRefreshLatency = viewModel::refreshLatencies,
                                         onOpenProxies = {
@@ -296,7 +339,10 @@ private fun ClashForMagiskApp(viewModel: MainViewModel) {
                                         },
                                         onOpenRequests = { activeTab = MainTab.REQUESTS },
                                         onOpenKernelSheet = { showKernelSheet = true },
-                                        onOpenDashboard = { subScreen = SubScreen.DASHBOARD }
+                                        onOpenDashboard = { subScreen = SubScreen.DASHBOARD },
+                                        onInstallCoreEssentials = viewModel::installCoreEssentials,
+                                        onToggleGhproxy = viewModel::toggleGhproxy,
+                                        onOpenAddProfile = ::openAddProfileFlow
                                     )
                                     MainTab.PROXIES -> {
                                         val proxyState by viewModel.proxyState.collectAsStateWithLifecycle()
@@ -316,7 +362,7 @@ private fun ClashForMagiskApp(viewModel: MainViewModel) {
                                             onSetColumns = viewModel::setProxyColumns,
                                             onSetHideTimeout = viewModel::setHideTimeoutProxies,
                                             onSwitchMode = viewModel::switchOutboundMode,
-                                            onStartService = { viewModel.runInlineServiceToggle("start", R.string.op_start) },
+                                            onStartService = ::handleStartProxy,
                                             onOpenDashboard = { subScreen = SubScreen.DASHBOARD }
                                         )
                                     }
@@ -334,12 +380,14 @@ private fun ClashForMagiskApp(viewModel: MainViewModel) {
                                         onCloseConnection = viewModel::closeConnection,
                                         onCloseAllConnections = viewModel::closeAllConnections,
                                         onClearClosed = viewModel::clearClosedConnections,
-                                        onStartService = { viewModel.runInlineServiceToggle("start", R.string.op_start) },
+                                        onStartService = ::handleStartProxy,
                                         onShowToast = viewModel::showToast
                                     )
                                     MainTab.PROFILES -> ProfilesScreen(
                                         state = state,
                                         profilesStateFlow = viewModel.profilesState,
+                                        autoOpenAddSheet = pendingOpenAddProfile,
+                                        onAutoOpenAddSheetConsumed = { pendingOpenAddProfile = false },
                                         onAddProfile = viewModel::addSubscriptionProfile,
                                         onEditProfile = viewModel::editSubscriptionProfile,
                                         onActivateProfile = viewModel::activateSubscriptionProfile,

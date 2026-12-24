@@ -8,7 +8,8 @@ fi
 scripts_dir="${0%/*}"
 source /data/adb/clash/settings.ini
 
-PROPFILE="/data/adb/modules/clash_for_magisk/module.prop"
+PROPFILE="/data/adb/modules/clash_for_root/module.prop"
+[ -f "${PROPFILE}" ] || PROPFILE="/data/adb/modules/clash_for_magisk/module.prop"
 SERVICE_LOCK="${clash_run}/service.lock"
 log_backup="false"
 

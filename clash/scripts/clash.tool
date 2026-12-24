@@ -9,7 +9,7 @@ scripts_dir="${0%/*}"
 source /data/adb/clash/settings.ini
 
 # user agent
-user_agent="clash_for_magisk"
+user_agent="clash_for_root"
 # whether to use ghproxy to accelerate GitHub downloads (defaults from settings.ini)
 url_ghproxy="https://ghfast.top"
 use_ghproxy="${use_ghproxy:-false}"
@@ -800,6 +800,7 @@ case "$1" in
     fi
     ;;
   geox)
+    update_geo="true"
     upgeox
     if [ -f "${clash_pid}" ]; then
       kill -0 "$(<"${clash_pid}" 2>/dev/null)" 2>/dev/null && reload
@@ -825,10 +826,12 @@ case "$1" in
     ;;
   all)
     update_geo="true"
-    upkernel
-    upgeox
-    upsubs
-    upxui
+    rc=0
+    upkernel || rc=1
+    upgeox || rc=1
+    upsubs || true
+    upxui || rc=1
+    exit "${rc}"
     ;;
   help|-h|--help|"")
     echo "Usage: $0 <command>"

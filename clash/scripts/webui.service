@@ -49,9 +49,17 @@ read_status() {
   running="false"
   uptime=""
   version=""
+  mihomo_installed="false"
+  has_valid_config="false"
+  [ -x "${bin_path}" ] && mihomo_installed="true"
+  if [ -s "${mihomo_config}" ] && grep -Eq '^[[:space:]]*[^#[:space:]][^:]*:' "${mihomo_config}"; then
+    has_valid_config="true"
+  fi
   [ -n "${pid}" ] && running="true"
   if [ -n "${pid}" ]; then
     uptime="$(busybox ps -o pid,etime 2>/dev/null | busybox awk -v pid="${pid}" '$1 == pid {print $2; exit}')"
+    version="$("${bin_path}" -v 2>/dev/null | head -n 1)"
+  elif [ "${mihomo_installed}" = "true" ]; then
     version="$("${bin_path}" -v 2>/dev/null | head -n 1)"
   fi
 
@@ -71,6 +79,8 @@ read_status() {
   emit version "${version}"
   emit config_path "${config_path}"
   emit panel_url "${panel_url}"
+  emit mihomo_installed "${mihomo_installed}"
+  emit has_valid_config "${has_valid_config}"
 }
 
 read_settings() {
@@ -321,7 +331,7 @@ update_mihomo_subscription() {
   candidate="${mihomo_config}.webui-download.$$"
   trap 'rm -f "${candidate}"; rmdir "${lock}" 2>/dev/null' EXIT
   echo "[2/4] Downloading configuration (maximum 45 seconds)..."
-  "${curl_bin}" --fail --silent --show-error --location --connect-timeout 8 --max-time 45 --user-agent clash_for_magisk --output "${candidate}" "${url}" 2>/dev/null || fail "Subscription download failed (HTTP, TLS or network timeout); existing configuration retained"
+  "${curl_bin}" --fail --silent --show-error --location --connect-timeout 8 --max-time 45 --user-agent clash_for_root --output "${candidate}" "${url}" 2>/dev/null || fail "Subscription download failed (HTTP, TLS or network timeout); existing configuration retained"
   [ -s "${candidate}" ] || fail "Downloaded configuration is empty"
   busybox sed -i 's/\r$//' "${candidate}" 2>/dev/null || sed -i 's/\r$//' "${candidate}"
   echo "[3/4] Validating downloaded configuration..."

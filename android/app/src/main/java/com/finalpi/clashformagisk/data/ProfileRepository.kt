@@ -44,7 +44,7 @@ class ProfileRepository(private val context: Context) {
               busybox base64 "$MANIFEST_PATH" | tr -d '\n'
               printf '\n'
             fi
-            if [ -f "$MIHOMO_CONFIG" ]; then
+            if [ -s "$MIHOMO_CONFIG" ] && grep -Eq '^[[:space:]]*[^#[:space:]][^:]*:' "$MIHOMO_CONFIG"; then
               printf 'HAS_ACTIVE_CONFIG=1\n'
             else
               printf 'HAS_ACTIVE_CONFIG=0\n'
@@ -100,11 +100,14 @@ class ProfileRepository(private val context: Context) {
         val migrated = mutableListOf<SubscriptionProfile>()
         var migratedActiveId: String? = null
         val now = System.currentTimeMillis()
+        val realLegacyUrls = legacyUrls
+            .map { it.trim() }
+            .filter { url ->
+                url.isNotEmpty() && !url.startsWith("http://127.0.0.1:12345/api/file/mihomo", ignoreCase = true)
+            }
 
-        if (legacyUrls.isNotEmpty()) {
-            legacyUrls.forEachIndexed { idx, rawUrl ->
-                val url = rawUrl.trim()
-                if (url.isEmpty()) return@forEachIndexed
+        if (realLegacyUrls.isNotEmpty()) {
+            realLegacyUrls.forEachIndexed { idx, url ->
                 val id = generateId()
                 val host = extractHost(url)
                 val name = host.ifBlank { context.getString(R.string.sub_item_title, idx + 1) }
@@ -201,7 +204,7 @@ class ProfileRepository(private val context: Context) {
             if [ -x "${'$'}CURL_BIN" ]; then
               "${'$'}CURL_BIN" --fail --silent --show-error --location --insecure \
                 --connect-timeout 12 --max-time 45 \
-                --user-agent "ClashMeta/1.19 clash_for_magisk" \
+                --user-agent "ClashMeta/1.19 clash_for_root" \
                 -D "${'$'}TMP_HDR" \
                 --output "${'$'}TMP_YAML" \
                 "${'$'}URL" 2>&1 || {
@@ -209,7 +212,7 @@ class ProfileRepository(private val context: Context) {
                   exit 10
                 }
             else
-              busybox wget --no-check-certificate -U "ClashMeta/1.19 clash_for_magisk" -O "${'$'}TMP_YAML" "${'$'}URL" 2>&1 || {
+              busybox wget --no-check-certificate -U "ClashMeta/1.19 clash_for_root" -O "${'$'}TMP_YAML" "${'$'}URL" 2>&1 || {
                 echo "ERR_STAGE=DOWNLOAD"
                 exit 10
               }

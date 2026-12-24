@@ -1,4 +1,4 @@
-# Clash for Magisk
+# Clash for Root
 
 English | [简体中文](README_zh.md)
 
@@ -7,17 +7,18 @@ A **Mihomo (Clash.Meta)** transparent proxy module for rooted Android devices, s
 > Detailed Chinese configuration reference: [docs/index_zh.md](docs/index_zh.md)
 
 ## Features
-- **Mihomo-Only Architecture**: Streamlined exclusively around Mihomo (`/data/adb/clash`, CLI `/dev/cfm`) with zero unused cores.
+- **Mihomo-Only Architecture**: Streamlined exclusively around Mihomo (`/data/adb/clash`, CLI `/dev/cfr` & legacy alias `/dev/cfm`) with zero unused cores.
 - **Native Android Companion App (Auto-Installed on Flash)**: Built with Jetpack Compose & Material 3, supporting Obsidian Dark, Porcelain Light, Android 12+ Material You Dynamic Color, and full English / Chinese localization:
-  - **Overview Dashboard**: FlClash-inspired Bloom power toggle, hot-switch outbound modes (`Rule` / `Global` / `Direct`), live download/upload wave sparklines, connectivity latency checks, and online Mihomo core updates (Stable / Alpha + optional `ghfast.top` mirror).
+  - **Guided First-Time Setup**: Smart 4-step onboarding checklist on Overview (Root access with detected Magisk / KernelSU / APatch one-tap launcher, 1-tap Mihomo core + GeoX + Zashboard install with inline `ghfast.top` mirror toggle, direct subscription import, and 1-tap proxy start) that collapses cleanly once setup completes.
+  - **Overview Dashboard**: FlClash-inspired Bloom power toggle, hot-switch outbound modes (`Rule` / `Global` / `Direct`), live WebSocket download/upload wave sparklines, connectivity latency checks, and online Mihomo core updates (Stable / Alpha + optional `ghfast.top` mirror).
   - **Strategy Group Board & Focus Node Picker**: Featured primary routing chain breadcrumbs, 2-column group latency health overview, and an 88%-height Focus Node Picker sheet with full-width node names, nested sub-group drill-down, one-tap speedtest, locate-active, and Dynamic Floating Pill Toast feedback.
-  - **Live Proxy Traffic Requests Monitor**: Inspect real-time active and closed connections via Mihomo `/connections`, filter by `Active / Closed / All` and `Proxy / Direct / Reject`, sort by time / live speed / traffic, inspect full routing chains & matched rules, and close connections individually or in bulk.
+  - **Live Proxy Traffic Requests Monitor**: Inspect real-time active and closed connections via Mihomo `/connections` WebSocket streaming, filter by `Active / Closed / All` and `Proxy / Direct / Reject`, sort by time / live speed / traffic, inspect full routing chains & matched rules, and close connections individually or in bulk.
   - **Multi-Subscription Manager & One-Tap Switching**: Manage multiple remote/local Mihomo profiles with automatic `Subscription-Userinfo` traffic quota bars & expiry countdowns, `Content-Disposition` auto-naming, `mihomo -t` validation before activation, and automatic rollback on failure.
   - **Fine-Grained Filtering & Automation**: Visual per-app blacklist/whitelist (`package.list.cfg`, including dual-app/secondary users), dedicated Wi-Fi SSID Rules screen (connected Wi-Fi pinned at top with 1-tap toggle), live runtime/core/network logs, and embedded Zashboard WebUI.
 - **Built-in Module WebUI**: Retains the lightweight KernelSU / APatch WebUI console.
 - **Multiple Proxy Modes**: Supports `tproxy`, `redirect`, `mixed`, `enhance`, and `tun`.
 - **Network & Anti-Disconnect Hardening**: Safe non-destructive IPv6 app-leak blocking (preserves VoLTE/IMS & 5G 464XLAT), configurable DNS hijacking (AdGuard Home coexistence), Doze-resilient scheduled updates, and indentation-aware YAML normalization.
-- **Seamless Upgrade Migration**: Automatically detects and migrates legacy `/data/adb/box` Mihomo kernels, configs, subscriptions, and filter lists into `/data/adb/clash`.
+- **Seamless Upgrade Migration**: Automatically cleans up legacy `clash_for_magisk`, `box_for_magisk`, and `box_for_root` modules while preserving `/data/adb/clash` (or migrating `/data/adb/box`) kernels, configs, subscriptions, and filter lists.
 
 ## Screenshots
 
@@ -61,12 +62,12 @@ A **Mihomo (Clash.Meta)** transparent proxy module for rooted Android devices, s
 </details>
 
 ## Installation
-Download `clash_for_magisk-*.zip` from [Releases](https://github.com/finalpi/clash_for_magisk/releases) and flash it in Magisk, KernelSU (versionCode ≥ `10670`), or APatch (recovery flashing is not supported).
+Download `clash_for_root-*.zip` from [Releases](https://github.com/finalpi/clash_for_root/releases) and flash it in Magisk, KernelSU (versionCode ≥ `10670`), or APatch (recovery flashing is not supported).
 
-During installation, use the volume keys to choose whether to enable the `ghfast.top` download mirror, download/update `yq` / `curl` / `mihomo` (including GeoX & Zashboard), and restore or migrate previous configurations. Reboot once installation completes. The companion APK installs automatically during flash (or on first boot if package installation is restricted during flash).
+During installation, 2 bilingual volume-key prompts let you enable the `ghfast.top` mirror and download the Mihomo core + GeoX + Zashboard UI in one step (both default sensibly after 10 seconds). Reboot once installation completes, then open **Clash for Root** — the built-in Quick Setup checklist guides you through granting Root access, adding your first subscription, and starting the proxy.
 
 ## Directory Layout
-- Module directory: `/data/adb/modules/clash_for_magisk`
+- Module directory: `/data/adb/modules/clash_for_root`
 - Persistent data & scripts: `/data/adb/clash`
 - Main module settings: `/data/adb/clash/settings.ini`
 - Mihomo binary: `/data/adb/clash/bin/mihomo`
@@ -85,11 +86,11 @@ Configure `network_mode` in `/data/adb/clash/settings.ini` or in the companion a
 | `tun` | TCP + UDP via auto-routed TUN interface |
 
 ## Service Control & Maintenance CLI
-Use the shortcut `/dev/cfm`:
+Use the shortcut `/dev/cfr` (legacy alias `/dev/cfm` is also kept):
 ```bash
-su -c /dev/cfm start
-su -c /dev/cfm stop
-su -c /dev/cfm help
+su -c /dev/cfr start
+su -c /dev/cfr stop
+su -c /dev/cfr help
 ```
 
 Or invoke scripts directly:
@@ -112,8 +113,8 @@ Remove the module in Magisk / KernelSU / APatch Manager to automatically clean u
 su -c rm -rf /data/adb/clash
 su -c rm -rf /data/adb/service.d/clash_service.sh
 su -c rm -rf /data/adb/ksu/service.d/clash_service.sh
-su -c rm -rf /data/adb/modules/clash_for_magisk
-su -c rm -f /dev/cfm
+su -c rm -rf /data/adb/modules/clash_for_root
+su -c rm -f /dev/cfr /dev/cfm
 ```
 
 ## License

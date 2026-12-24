@@ -1,7 +1,7 @@
-id=clash_for_magisk
-name=Clash for Magisk/KernelSU/APatch
-version=v1.13.1
-versionCode=2026122405
+id=clash_for_root
+name=Clash for Root
+version=v1.14.0
+versionCode=2026122501
 author=finalpi
-description=Mihomo (Clash.Meta) transparent proxy module for Magisk/KernelSU/APatch
-updateJson=https://github.com/finalpi/clash_for_magisk/raw/master/update.json
+description=Mihomo (Clash.Meta) transparent proxy module for Magisk / KernelSU / APatch
+updateJson=https://github.com/finalpi/clash_for_root/raw/master/update.json

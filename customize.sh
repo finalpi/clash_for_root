@@ -32,7 +32,7 @@ fi
 
 # Set up service directory and remove legacy conflicting modules
 mkdir -p "${service_dir}"
-for legacy_mod in "/data/adb/modules/box_for_magisk" "/data/adb/modules/box_for_root"; do
+for legacy_mod in "/data/adb/modules/box_for_magisk" "/data/adb/modules/box_for_root" "/data/adb/modules/clash_for_magisk"; do
   if [ -d "${legacy_mod}" ]; then
     rm -rf "${legacy_mod}"
     ui_print "— Legacy module removed: ${legacy_mod}"
@@ -45,7 +45,7 @@ for legacy_svc in "/data/adb/service.d/box_service.sh" "/data/adb/ksu/service.d/
 done
 
 # Extract files and prepare /data/adb/clash
-ui_print "— Installing Clash for Magisk/KernelSU/APatch (Mihomo)"
+ui_print "— Installing Clash for Root (Mihomo)"
 unzip -o "$ZIPFILE" -x 'META-INF/*' -x 'webroot/*' -d "$MODPATH" >&2
 
 backup_mode="none"
@@ -76,10 +76,11 @@ mkdir -p "$MODPATH/system/bin"
 ui_print "— Extracting..."
 ui_print "     ↳  uninstall.sh → $MODPATH"
 ui_print "     ↳  clash_service.sh → ${service_dir}"
-ui_print "     ↳  cfm → $MODPATH/system/bin"
+ui_print "     ↳  cfm / cfr → $MODPATH/system/bin"
 unzip -j -o "$ZIPFILE" 'uninstall.sh' -d "$MODPATH" >&2
 unzip -j -o "$ZIPFILE" 'clash_service.sh' -d "${service_dir}" >&2
 unzip -j -o "$ZIPFILE" 'cfm' -d "$MODPATH/system/bin" >&2
+ln -sf cfm "$MODPATH/system/bin/cfr"
 
 # Set permissions
 ui_print "— Setting permissions..."
@@ -95,25 +96,24 @@ chmod ugo+x "${service_dir}/clash_service.sh" "$MODPATH/action.sh" "$MODPATH/uni
 
 apply_mirror() {
   ui_print "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-  ui_print "— Do you want to use 'ghfast.top'?"
-  ui_print "     ↳  mirror to speed up GitHub downloads"
-  ui_print "— [ Vol UP(+): Yes ]"
-  ui_print "— [ Vol DOWN(-): No ]"
+  ui_print "— [1/2] Enable 'ghfast.top' mirror for GitHub downloads?"
+  ui_print "     ↳  是否启用 ghfast.top 加速 GitHub 下载？（国内推荐）"
+  ui_print "— [ Vol UP(+): Yes / 启用 (default 10s) ]"
+  ui_print "— [ Vol DOWN(-): No / 不启用 ]"
   START_TIME=$(date +%s)
   while true; do
     NOW_TIME=$(date +%s)
     timeout 1 getevent -lc 1 2>&1 | grep KEY_VOLUME > "$TMPDIR/events"
     if [ $(( NOW_TIME - START_TIME )) -gt 9 ]; then
-      ui_print "— No input detected after 10 seconds..."
-      ui_print "— ghfast acceleration enabled."
+      ui_print "— No input detected after 10s → ghfast mirror enabled."
       sed -i 's/use_ghproxy=.*/use_ghproxy="true"/' /data/adb/clash/settings.ini
       break
     elif grep -q KEY_VOLUMEUP "$TMPDIR/events"; then
-      ui_print "— ghfast acceleration enabled."
+      ui_print "— ghfast mirror enabled."
       sed -i 's/use_ghproxy=.*/use_ghproxy="true"/' /data/adb/clash/settings.ini
       break
     elif grep -q KEY_VOLUMEDOWN "$TMPDIR/events"; then
-      ui_print "— ghfast acceleration disabled."
+      ui_print "— ghfast mirror disabled."
       sed -i 's/use_ghproxy=.*/use_ghproxy="false"/' /data/adb/clash/settings.ini
       break
     fi
@@ -123,74 +123,69 @@ apply_mirror() {
 apply_mirror
 timeout 1 getevent -cl >/dev/null
 
-find_bin() {
-  check_bin() {
-    local name="$1"
-    local found="false"
-    if [ -n "${source_dir}" ]; then
-      if [ "${name}" = "mihomo" ]; then
-        if [ -e "${source_dir}/bin/mihomo" ] || [ -e "${source_dir}/bin/xclash/mihomo" ]; then
-          found="true"
-        fi
-      elif [ -e "${source_dir}/bin/${name}" ]; then
-        found="true"
-      fi
+setup_essentials() {
+  local has_mihomo="false"
+  if [ -n "${source_dir}" ]; then
+    if [ -e "${source_dir}/bin/mihomo" ] || [ -e "${source_dir}/bin/xclash/mihomo" ]; then
+      has_mihomo="true"
     fi
+  fi
 
-    ui_print "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-    if [ "${found}" = "true" ]; then
-      ui_print "— ${name} → ⭕ FOUND"
-    else
-      ui_print "— ${name} → ❌ NOT FOUND"
+  local need_curl="false"
+  if ! command -v curl >/dev/null 2>&1 && [ ! -e "${source_dir}/bin/curl" ]; then
+    need_curl="true"
+  fi
+
+  run_essential_downloads() {
+    if [ "${need_curl}" = "true" ]; then
+      ui_print "— Downloading static curl..."
+      /data/adb/clash/scripts/clash.tool upcurl || ui_print "! Static curl download skipped; continuing."
+    fi
+    ui_print "— Downloading Mihomo kernel, GeoX & Zashboard UI..."
+    if ! /data/adb/clash/scripts/clash.tool all; then
+      ui_print "! Online download incomplete; you can retry inside the Clash for Root app."
     fi
   }
 
-  handle_download() {
-    local bin="$1"
-    local action=""
-    case "${bin}" in
-      yq) action="upyq" ;;
-      curl) action="upcurl" ;;
-      mihomo) action="all" ;;
-    esac
+  ui_print "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+  if [ "${has_mihomo}" = "true" ]; then
+    ui_print "— Mihomo kernel → ⭕ FOUND (existing binary will be restored)"
+    ui_print "— [2/2] Update Mihomo kernel, GeoX & Dashboard now?"
+    ui_print "     ↳  检测到已有内核，是否立即联网更新内核/GeoX/面板？"
+    ui_print "— [ Vol UP(+): Update now / 立即更新 ]"
+    ui_print "— [ Vol DOWN(-): Keep existing / 保留现有 (default 10s) ]"
+  else
+    ui_print "— Mihomo kernel → ❌ NOT FOUND"
+    ui_print "— [2/2] Download Mihomo kernel, GeoX & Dashboard now?"
+    ui_print "     ↳  首次安装：一键下载 Mihomo 内核、GeoX 数据库和 Web 面板？"
+    ui_print "— [ Vol UP(+): Yes / 下载 (default 10s) ]"
+    ui_print "— [ Vol DOWN(-): Skip / 跳过（稍后在 App 内一键安装） ]"
+  fi
 
-    START_TIME=$(date +%s)
-    while true; do
-      NOW_TIME=$(date +%s)
-      timeout 1 getevent -lc 1 2>&1 | grep KEY_VOLUME > "$TMPDIR/events"
+  START_TIME=$(date +%s)
+  while true; do
+    NOW_TIME=$(date +%s)
+    timeout 1 getevent -lc 1 2>&1 | grep KEY_VOLUME > "$TMPDIR/events"
 
-      if [ $(( NOW_TIME - START_TIME )) -gt 9 ]; then
-        ui_print "— No input detected after 10 seconds..."
-        if [ "${bin}" = "mihomo" ]; then
-          ui_print "— Download enabled for mihomo."
-          /data/adb/clash/scripts/clash.tool ${action}
-        else
-          ui_print "— Download disabled for ${bin}."
-        fi
-        break
-      elif grep -q KEY_VOLUMEUP "$TMPDIR/events"; then
-        ui_print "— Download enabled."
-        /data/adb/clash/scripts/clash.tool ${action}
-        break
-      elif grep -q KEY_VOLUMEDOWN "$TMPDIR/events"; then
-        ui_print "— Download disabled."
-        break
+    if [ $(( NOW_TIME - START_TIME )) -gt 9 ]; then
+      if [ "${has_mihomo}" = "true" ]; then
+        ui_print "— No input after 10s → keeping existing Mihomo binary."
+      else
+        ui_print "— No input after 10s → downloading Mihomo essentials..."
+        run_essential_downloads
       fi
-    done
-  }
-
-  for bin in yq curl mihomo; do
-    timeout 1 getevent -cl >/dev/null
-    check_bin "${bin}"
-    ui_print "— Do you want to download or update ${bin}?"
-    ui_print "— [ Vol UP(+): Yes ]"
-    ui_print "— [ Vol DOWN(-): No ]"
-    handle_download "${bin}"
-    sleep 1
+      break
+    elif grep -q KEY_VOLUMEUP "$TMPDIR/events"; then
+      run_essential_downloads
+      break
+    elif grep -q KEY_VOLUMEDOWN "$TMPDIR/events"; then
+      ui_print "— Skipped download (you can install anytime in Clash for Root app)."
+      break
+    fi
   done
 }
 
-find_bin
+setup_essentials
 timeout 1 getevent -cl >/dev/null
 
 restore_key_pair() {
@@ -246,24 +241,27 @@ apply_ini() {
 
   ui_print "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
   if [ "${backup_mode}" = "box" ]; then
-    ui_print "— Would you like to migrate settings.ini from /data/adb/box?"
+    ui_print "— Migrate settings.ini from /data/adb/box?"
+    ui_print "     ↳  是否迁移旧版 /data/adb/box 的 settings.ini？"
   else
-    ui_print "— Would you like to restore previous settings.ini?"
+    ui_print "— Restore your previous settings.ini?"
+    ui_print "     ↳  是否保留原有 settings.ini 配置？"
   fi
-  ui_print "— [ Vol UP(+): Yes ]"
-  ui_print "— [ Vol DOWN(-): No ]"
+  ui_print "— [ Vol UP(+): Yes / 保留 (default 10s) ]"
+  ui_print "— [ Vol DOWN(-): No / 重置为默认 ]"
   START_TIME=$(date +%s)
   while true; do
     NOW_TIME=$(date +%s)
     timeout 1 getevent -lc 1 2>&1 | grep KEY_VOLUME > "$TMPDIR/events"
     if [ $(( NOW_TIME - START_TIME )) -gt 9 ]; then
-      ui_print "— Skipped restoring settings.ini"
+      ui_print "— No input after 10s → restoring previous settings.ini."
+      restore_ini
       break
     elif grep -q KEY_VOLUMEUP "$TMPDIR/events"; then
       restore_ini
       break
     elif grep -q KEY_VOLUMEDOWN "$TMPDIR/events"; then
-      ui_print "— Skipped restoring settings.ini"
+      ui_print "— Reset settings.ini to clean defaults."
       break
     fi
   done
@@ -326,35 +324,27 @@ if [ "${backup_mode}" != "none" ] && [ -n "${source_dir}" ]; then
 fi
 
 # Update module description if Mihomo binary is missing
-[ ! -f /data/adb/clash/bin/mihomo ] && sed -Ei 's/^description=(\[.*][[:space:]]*)?/description=[ 😱 Module installed but manual Mihomo kernel download required ] /g' "$MODPATH/module.prop"
-
-# Customize module name based on root manager
-if [ "$KSU" = "true" ]; then
-  sed -i "s/name=.*/name=Clash for KernelSU/g" "$MODPATH/module.prop"
-elif [ "$APATCH" = "true" ]; then
-  sed -i "s/name=.*/name=Clash for APatch/g" "$MODPATH/module.prop"
-else
-  sed -i "s/name=.*/name=Clash for Magisk/g" "$MODPATH/module.prop"
-fi
+[ ! -f /data/adb/clash/bin/mihomo ] && sed -Ei 's/^description=(\[.*][[:space:]]*)?/description=[ ⏳ Open Clash for Root app to install Mihomo kernel ] /g' "$MODPATH/module.prop"
 
 unzip -o "$ZIPFILE" 'webroot/*' -d "$MODPATH" >&2
 
 # Auto-install bundled native Android companion APK
 install_companion_apk() {
-  local bundled_apk="$MODPATH/apk/clash_for_magisk.apk"
+  local bundled_apk="$MODPATH/apk/clash_for_root.apk"
   [ -f "${bundled_apk}" ] || return 0
 
   ui_print "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-  ui_print "— Installing Clash for Magisk companion app..."
+  ui_print "— Installing Clash for Root companion app..."
   mkdir -p /data/adb/clash/app
-  cp -f "${bundled_apk}" /data/adb/clash/app/clash_for_magisk.apk
-  chmod 0644 /data/adb/clash/app/clash_for_magisk.apk
+  rm -f /data/adb/clash/app/clash_for_magisk.apk
+  cp -f "${bundled_apk}" /data/adb/clash/app/clash_for_root.apk
+  chmod 0644 /data/adb/clash/app/clash_for_root.apk
 
   local bundle_ver
   bundle_ver=$(sed -n 's/^versionCode=//p' "$MODPATH/module.prop" | head -n 1)
   echo -n "${bundle_ver}" > /data/adb/clash/app/.bundle_version
 
-  local tmp_apk="/data/local/tmp/clash_for_magisk.apk"
+  local tmp_apk="/data/local/tmp/clash_for_root.apk"
   cp -f "${bundled_apk}" "${tmp_apk}"
   chmod 0644 "${tmp_apk}"
 
@@ -374,8 +364,13 @@ ui_print "— Cleaning up leftover files"
 rm -rf /data/adb/clash/bin/.bin "$MODPATH/clash" "$MODPATH/cfm" "$MODPATH/clash_service.sh" "$MODPATH/apk"
 
 ui_print ""
+ln -sf "$MODPATH/system/bin/cfm" /dev/cfr
 ln -sf "$MODPATH/system/bin/cfm" /dev/cfm
-ui_print "— Shortcut '/dev/cfm' created."
-ui_print "     ↳  You can now run: su -c /dev/cfm"
+ui_print "— CLI shortcuts '/dev/cfr' (and '/dev/cfm') created."
+ui_print "     ↳  You can run: su -c /dev/cfr"
+if [ "$KSU" = "true" ] || [ "$APATCH" = "true" ]; then
+  ui_print "— Tip: Grant Superuser access to 'Clash for Root' in Manager."
+  ui_print "     ↳  提示：请在 KernelSU / APatch「超级用户」中开启 Clash for Root 授权。"
+fi
 ui_print ""
-ui_print "— Installation complete. Please reboot your device."
+ui_print "— Installation complete. Reboot and open 'Clash for Root' app."

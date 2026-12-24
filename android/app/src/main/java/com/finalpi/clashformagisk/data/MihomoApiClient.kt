@@ -495,7 +495,7 @@ class MihomoApiClient(private val context: Context) {
         val request = Request.Builder()
             .url(url)
             .head()
-            .header("User-Agent", "clash_for_magisk")
+            .header("User-Agent", "clash_for_root")
             .build()
         try {
             latencyClient.newCall(request).execute().use { response ->

@@ -1,18 +1,28 @@
 package com.finalpi.clashformagisk.ui.screens
 
+import android.content.Context
+import android.content.Intent
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,19 +32,26 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.AltRoute
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.NearMe
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -42,6 +59,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -53,9 +71,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +83,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -113,7 +134,10 @@ fun OverviewScreen(
     onOpenProxies: () -> Unit,
     onOpenRequests: () -> Unit,
     onOpenKernelSheet: () -> Unit,
-    onOpenDashboard: () -> Unit
+    onOpenDashboard: () -> Unit,
+    onInstallCoreEssentials: () -> Unit,
+    onToggleGhproxy: (Boolean) -> Unit,
+    onOpenAddProfile: () -> Unit
 ) {
     val running = state.status.running
     val transitioning = state.serviceTransition != null
@@ -130,76 +154,56 @@ fun OverviewScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Minimal Brand Header
+            // Minimal Brand Header + Isolated Smart First-Time Setup Checklist (0dp gap when complete!)
             item(key = "__header") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Surface(
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .tactileClickable(pressedScale = 0.96f, onClick = onOpenDashboard),
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .tactileClickable(pressedScale = 0.96f, onClick = onOpenDashboard),
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Dashboard,
-                                contentDescription = stringResource(R.string.action_dashboard),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                text = stringResource(R.string.action_dashboard),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Root Missing Banner
-            if (state.rootChecked && !state.hasRoot) {
-                item(key = "__root_missing") {
-                    TonalCard(containerColor = MaterialTheme.colorScheme.errorContainer) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Rounded.WarningAmber,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    stringResource(R.string.root_missing_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
+                            Row(
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Dashboard,
+                                    contentDescription = stringResource(R.string.action_dashboard),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
                                 )
+                                Spacer(Modifier.width(5.dp))
                                 Text(
-                                    stringResource(R.string.root_missing_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f)
+                                    text = stringResource(R.string.action_dashboard),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
-                            }
-                            TextButton(onClick = onRetryRoot) {
-                                Text(stringResource(R.string.action_retry))
                             }
                         }
                     }
+                    OnboardingChecklistSection(
+                        state = state,
+                        profilesStateFlow = profilesStateFlow,
+                        onRetryRoot = onRetryRoot,
+                        onInstallCoreEssentials = onInstallCoreEssentials,
+                        onToggleGhproxy = onToggleGhproxy,
+                        onOpenAddProfile = onOpenAddProfile,
+                        onStartProxy = onStart
+                    )
                 }
             }
 
@@ -265,11 +269,16 @@ fun OverviewScreen(
                                     Spacer(Modifier.height(12.dp))
 
                                     // Bold Primary Readout (Uptime when running, clear action cue when stopped)
+                                    val needsSetup = state.rootChecked && (
+                                        !state.hasRoot ||
+                                            (state.statusLoaded && (!state.status.mihomoInstalled || !state.status.hasValidConfig))
+                                        )
                                     AnimatedContent(
                                         targetState = when {
                                             transitioning -> stringResource(statusTextRes)
                                             running && state.status.uptime.isNotBlank() -> state.status.uptime
                                             running -> stringResource(R.string.status_running_sub)
+                                            needsSetup -> stringResource(R.string.status_setup_needed_sub)
                                             else -> stringResource(R.string.status_stopped_sub)
                                         },
                                         transitionSpec = { AppMotion.sharedAxisY(forward = running, durationMillis = 260) },
@@ -632,6 +641,469 @@ fun OverviewScreen(
                             modifier = Modifier.size(18.dp)
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+private val ROOT_MANAGER_CANDIDATES = listOf(
+    "me.weishu.kernelsu" to "KernelSU",
+    "com.rifsxd.ksunext" to "KernelSU Next",
+    "me.weishu.kernelsu.next" to "KernelSU Next",
+    "com.sukisu.ultra" to "SukiSU Ultra",
+    "me.bmax.apatch" to "APatch",
+    "com.topjohnwu.magisk" to "Magisk",
+    "io.github.huskydg.magisk" to "Kitsune Mask"
+)
+
+private fun detectRootManager(context: Context): Pair<String, Intent>? {
+    val pm = context.packageManager
+    for ((pkg, label) in ROOT_MANAGER_CANDIDATES) {
+        val intent = runCatching { pm.getLaunchIntentForPackage(pkg) }.getOrNull()
+        if (intent != null) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            return label to intent
+        }
+    }
+    return null
+}
+
+/**
+ * Isolated First-Time Setup Checklist Card.
+ * Appears ONLY when Root, Mihomo Core, or Subscription Config is missing (and briefly finishes
+ * Step 4 "Start Proxy" within that same setup session), then collapses smoothly to 0dp so
+ * already-configured users experience zero visual clutter.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OnboardingChecklistSection(
+    state: MainUiState,
+    profilesStateFlow: StateFlow<ProfilesUiState>,
+    onRetryRoot: () -> Unit,
+    onInstallCoreEssentials: () -> Unit,
+    onToggleGhproxy: (Boolean) -> Unit,
+    onOpenAddProfile: () -> Unit,
+    onStartProxy: () -> Unit
+) {
+    val profilesState by profilesStateFlow.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    val rootOk = state.hasRoot
+    val coreOk = rootOk && state.status.mihomoInstalled && state.kernelInfo.current != "not-installed"
+    val configOk = rootOk && (state.status.hasValidConfig || profilesState.profiles.any { it.hasLocalFile })
+    val running = state.status.running
+
+    val readyForChecklist = state.rootChecked && (!rootOk || state.statusLoaded)
+    val missingPrerequisites = readyForChecklist && (!rootOk || !coreOk || !configOk)
+
+    var sawIncompleteInSession by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(missingPrerequisites) {
+        if (missingPrerequisites) sawIncompleteInSession = true
+    }
+    LaunchedEffect(running, coreOk, configOk) {
+        if (running && coreOk && configOk) sawIncompleteInSession = false
+    }
+
+    val visible = readyForChecklist && (missingPrerequisites || (sawIncompleteInSession && !running))
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = expandVertically(AppMotion.defaultSpatial()) + fadeIn(AppMotion.effects(220)),
+        exit = shrinkVertically(AppMotion.defaultSpatial()) + fadeOut(AppMotion.effects(180))
+    ) {
+        val completedCount = (if (rootOk) 1 else 0) +
+            (if (coreOk) 1 else 0) +
+            (if (configOk) 1 else 0) +
+            (if (running) 1 else 0)
+        val totalSteps = 4
+        val progressTarget = completedCount.toFloat() / totalSteps.toFloat()
+        val animatedProgress by animateFloatAsState(
+            targetValue = progressTarget,
+            animationSpec = AppMotion.defaultSpatial(),
+            label = "setupProgress"
+        )
+        val detectedRootMgr = remember(rootOk) {
+            if (!rootOk) detectRootManager(context) else null
+        }
+
+        val activeStep = when {
+            !rootOk -> 1
+            !coreOk -> 2
+            !configOk -> 3
+            else -> 4
+        }
+
+        val accentColor = if (!rootOk) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+        val cardBorder = BorderStroke(
+            width = 1.dp,
+            color = accentColor.copy(alpha = if (!rootOk) 0.32f else 0.22f)
+        )
+
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Spacer(Modifier.height(12.dp))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(26.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = cardBorder
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    // Header + progress badge
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(accentColor.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (!rootOk) Icons.Rounded.WarningAmber else Icons.Rounded.RocketLaunch,
+                                    contentDescription = null,
+                                    tint = accentColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Text(
+                                text = stringResource(if (!rootOk) R.string.root_missing_title else R.string.setup_title),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = accentColor.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.setup_progress, completedCount, totalSteps),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = accentColor
+                            )
+                        }
+                    }
+
+                    // Smooth progress bar
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(animatedProgress.coerceIn(0.06f, 1f))
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(accentColor)
+                        )
+                    }
+
+                    // Step 1: Root Access
+                    OnboardingStepItem(
+                        stepNumber = 1,
+                        title = stringResource(R.string.setup_step_root_title),
+                        subtitle = if (rootOk) {
+                            stringResource(R.string.setup_step_root_done)
+                        } else {
+                            stringResource(R.string.root_missing_ksu_hint)
+                        },
+                        completed = rootOk,
+                        active = activeStep == 1,
+                        errorAccent = !rootOk,
+                        actions = if (!rootOk) {
+                            {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    if (detectedRootMgr != null) {
+                                        Button(
+                                            onClick = {
+                                                runCatching { context.startActivity(detectedRootMgr.second) }
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                            shape = RoundedCornerShape(14.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.AutoMirrored.Rounded.OpenInNew,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(stringResource(R.string.root_open_manager, detectedRootMgr.first))
+                                        }
+                                    }
+                                    FilledTonalButton(
+                                        onClick = onRetryRoot,
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                        shape = RoundedCornerShape(14.dp)
+                                    ) {
+                                        Text(stringResource(R.string.action_retry))
+                                    }
+                                }
+                            }
+                        } else null
+                    )
+
+                    // Step 2: Install Mihomo Core + GeoX + Zashboard UI
+                    val kernelVer = state.kernelInfo.current.takeIf { it.isNotBlank() && it != "not-installed" }
+                        ?: state.status.version.takeIf { it.isNotBlank() }
+                    OnboardingStepItem(
+                        stepNumber = 2,
+                        title = stringResource(R.string.setup_step_core_title),
+                        subtitle = when {
+                            coreOk && !kernelVer.isNullOrBlank() -> stringResource(R.string.setup_step_core_done, kernelVer)
+                            coreOk -> stringResource(R.string.setup_step_core_done_generic)
+                            else -> stringResource(R.string.setup_step_core_desc)
+                        },
+                        completed = coreOk,
+                        active = activeStep == 2,
+                        actions = if (activeStep == 2) {
+                            {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = onInstallCoreEssentials,
+                                        enabled = !state.busy,
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                        shape = RoundedCornerShape(14.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.SystemUpdateAlt,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(stringResource(R.string.setup_step_core_btn))
+                                    }
+                                    val mirrorOn = state.settings.useGhproxy
+                                    Surface(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .tactileClickable(
+                                                enabled = !state.busy,
+                                                pressedScale = 0.96f,
+                                                onClick = { onToggleGhproxy(!mirrorOn) }
+                                            ),
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (mirrorOn) {
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerHighest
+                                        }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = if (mirrorOn) Icons.Rounded.Check else Icons.Rounded.Bolt,
+                                                contentDescription = null,
+                                                tint = if (mirrorOn) {
+                                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Spacer(Modifier.width(5.dp))
+                                            Text(
+                                                text = stringResource(R.string.setup_mirror_chip),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = if (mirrorOn) {
+                                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } else null
+                    )
+
+                    // Step 3: Add First Subscription
+                    OnboardingStepItem(
+                        stepNumber = 3,
+                        title = stringResource(R.string.setup_step_sub_title),
+                        subtitle = if (configOk) {
+                            stringResource(R.string.setup_step_sub_done)
+                        } else {
+                            stringResource(R.string.setup_step_sub_desc)
+                        },
+                        completed = configOk,
+                        active = activeStep == 3,
+                        actions = if (activeStep == 3) {
+                            {
+                                Button(
+                                    onClick = onOpenAddProfile,
+                                    enabled = !state.busy,
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.CloudDownload,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.setup_step_sub_btn))
+                                }
+                            }
+                        } else null
+                    )
+
+                    // Step 4: Start Proxy
+                    OnboardingStepItem(
+                        stepNumber = 4,
+                        title = stringResource(R.string.setup_step_start_title),
+                        subtitle = stringResource(R.string.setup_step_start_desc),
+                        completed = running,
+                        active = activeStep == 4,
+                        actions = if (activeStep == 4) {
+                            {
+                                Button(
+                                    onClick = onStartProxy,
+                                    enabled = !state.busy,
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.PlayArrow,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(stringResource(R.string.setup_step_start_btn))
+                                }
+                            }
+                        } else null
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnboardingStepItem(
+    stepNumber: Int,
+    title: String,
+    subtitle: String,
+    completed: Boolean,
+    active: Boolean,
+    errorAccent: Boolean = false,
+    actions: (@Composable () -> Unit)? = null
+) {
+    val containerColor = when {
+        active -> MaterialTheme.colorScheme.surfaceContainerHigh
+        else -> Color.Transparent
+    }
+    val badgeBg = when {
+        completed -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+        errorAccent -> MaterialTheme.colorScheme.error.copy(alpha = 0.16f)
+        active -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+    }
+    val badgeFg = when {
+        completed -> MaterialTheme.colorScheme.primary
+        errorAccent -> MaterialTheme.colorScheme.error
+        active -> MaterialTheme.colorScheme.onPrimary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = containerColor
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = if (active) 12.dp else 4.dp,
+                    vertical = if (active) 12.dp else 5.dp
+                ),
+            verticalAlignment = if (active) Alignment.Top else Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(top = if (active) 1.dp else 0.dp)
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(badgeBg),
+                contentAlignment = Alignment.Center
+            ) {
+                if (completed) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = badgeFg,
+                        modifier = Modifier.size(18.dp)
+                    )
+                } else {
+                    Text(
+                        text = stepNumber.toString(),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = badgeFg
+                    )
+                }
+            }
+
+            Spacer(Modifier.width(10.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+                    ),
+                    color = if (completed) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else if (active) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                    }
+                )
+                if (active || completed) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                            alpha = if (active) 0.92f else 0.75f
+                        )
+                    )
+                }
+                if (actions != null) {
+                    Spacer(Modifier.height(10.dp))
+                    actions()
                 }
             }
         }

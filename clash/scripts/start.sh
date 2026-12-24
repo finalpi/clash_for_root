@@ -7,7 +7,8 @@ fi
 
 scripts_dir="${0%/*}"
 file_settings="/data/adb/clash/settings.ini"
-moddir="/data/adb/modules/clash_for_magisk"
+moddir="/data/adb/modules/clash_for_root"
+[ -d "${moddir}" ] || moddir="/data/adb/modules/clash_for_magisk"
 
 # busybox Magisk/KSU/APatch
 busybox="/data/adb/magisk/busybox"
@@ -27,8 +28,19 @@ refresh_clash() {
   fi
 }
 
+has_valid_config() {
+  local cfg_name cfg_path
+  cfg_name=$(sed -n 's/^name_mihomo_config="\([^"]*\)".*/\1/p' "${file_settings}" | head -n 1)
+  cfg_path="/data/adb/clash/mihomo/${cfg_name:-config.yaml}"
+  [ -s "${cfg_path}" ] && grep -Eq '^[[:space:]]*[^#[:space:]][^:]*:' "${cfg_path}"
+}
+
 start_service() {
   if [ ! -f "${moddir}/disable" ]; then
+    if [ ! -x "/data/adb/clash/bin/mihomo" ] || ! has_valid_config; then
+      [ -f "${moddir}/module.prop" ] && sed -Ei 's/^description=(\[.*][[:space:]]*)?/description=[ ⏳ Waiting for setup — open Clash for Root app ] /g' "${moddir}/module.prop"
+      return 0
+    fi
     "${scripts_dir}/clash.service" start >/dev/null 2>&1
   fi
 }

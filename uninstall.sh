@@ -15,6 +15,10 @@ rm_data() {
     rm -rf "/data/adb/service.d/clash_service.sh"
   fi
 
+  if [ -L "/dev/cfr" ] || [ -f "/dev/cfr" ]; then
+    rm -f "/dev/cfr"
+  fi
+
   if [ -L "/dev/cfm" ] || [ -f "/dev/cfm" ]; then
     rm -f "/dev/cfm"
   fi

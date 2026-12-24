@@ -25,7 +25,9 @@ data class ModuleStatus(
     val mode: String = "tproxy",
     val version: String = "",
     val configPath: String = "/data/adb/clash/mihomo/config.yaml",
-    val panelUrl: String = "http://127.0.0.1:9090/ui/"
+    val panelUrl: String = "http://127.0.0.1:9090/ui/",
+    val mihomoInstalled: Boolean = true,
+    val hasValidConfig: Boolean = true
 )
 
 @Immutable
@@ -33,8 +35,8 @@ data class ModuleSettings(
     val networkMode: String = "tproxy",
     val ipv6: Boolean = false,
     val dnsHijack: Boolean = true,
-    val renew: Boolean = false,
-    val updateSubscription: Boolean = false,
+    val renew: Boolean = true,
+    val updateSubscription: Boolean = true,
     val runCrontab: Boolean = false,
     val customRulesSubs: Boolean = false,
     val enableNetworkServiceControl: Boolean = false,

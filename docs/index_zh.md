@@ -1,13 +1,13 @@
-# Clash for Magisk 使用说明
+# Clash for Root 使用说明
 
 ## ⚠️ 注意事项
 - 请确保配置文件不会造成流量循环，否则可能导致网络异常或重启。
 - 仅在服务停止时手动修改 `/data/adb/clash/mihomo/config.yaml`，确保监听端口与 `/data/adb/clash/settings.ini` 中的 `tproxy_port`（`9898`）和 `redir_port`（`9797`）一致。
 
 ## 📦 安装与迁移
-1. 通过 Magisk / KernelSU / APatch 管理器刷入 `clash_for_magisk-*.zip`（不支持 Recovery）。
-2. 刷入时会自动安装内置的 **Clash for Magisk** 原生 Android App（如刷入环境限制 `pm install`，会在首次重启进入桌面后自动补装）。首次打开 App 请在 Root 管理器中授予其 Root 权限，即可直接使用原生节点切换、批量测速、一键安全更新订阅、图形化应用分流、Wi-Fi/SSID 自动开关、日志查看及内嵌 Zashboard 面板。
-3. 若设备此前安装过旧版 `box_for_magisk` / `box_for_root`，刷入时会自动移除旧模块启动项，并将 `/data/adb/box` 中的 Mihomo 内核、配置、订阅及过滤规则迁移到 `/data/adb/clash`（原 `/data/adb/box` 会保留作备份，确认无误后可手动删除）。
+1. 通过 Magisk / KernelSU / APatch 管理器刷入 `clash_for_root-*.zip`（不支持 Recovery）。
+2. 刷入时会自动安装内置的 **Clash for Root** 原生 Android App（如刷入环境限制 `pm install`，会在首次重启进入桌面后自动补装）。首次打开 App 即可通过内置「新手引导」完成 Root 授权（自动识别 Magisk / KernelSU / APatch）、一键下载内核与资源、添加订阅并启动代理。
+3. 若设备此前安装过旧版 `clash_for_magisk`、`box_for_magisk` 或 `box_for_root`，刷入时会自动清理旧模块目录，完整保留 `/data/adb/clash`（或迁移 `/data/adb/box`）中的 Mihomo 内核、配置、订阅及过滤规则（原 `/data/adb/box` 会保留作备份，确认无误后可手动删除）。
 4. 刷入后重启设备。
 
 ## 🔧 内核与面板更新
@@ -70,11 +70,11 @@ su -c /data/adb/clash/scripts/clash.service kcron
 ## ▶️ 手动启停与快捷命令
 创建 `/data/adb/clash/manual` 可关闭开机自启与管理器开关联动，改由手动控制：
 ```shell
-# 快捷命令
-su -c /dev/cfm start
-su -c /dev/cfm stop
-su -c /dev/cfm s status
-su -c /dev/cfm t check
+# 快捷命令（同时兼容 /dev/cfm）
+su -c /dev/cfr start
+su -c /dev/cfr stop
+su -c /dev/cfr s status
+su -c /dev/cfr t check
 
 # 直接调用脚本
 su -c /data/adb/clash/scripts/clash.service start && su -c /data/adb/clash/scripts/clash.iptables enable
@@ -87,6 +87,6 @@ su -c /data/adb/clash/scripts/clash.iptables disable && su -c /data/adb/clash/sc
 su -c rm -rf /data/adb/clash
 su -c rm -rf /data/adb/service.d/clash_service.sh
 su -c rm -rf /data/adb/ksu/service.d/clash_service.sh
-su -c rm -rf /data/adb/modules/clash_for_magisk
-su -c rm -f /dev/cfm
+su -c rm -rf /data/adb/modules/clash_for_root
+su -c rm -f /dev/cfr /dev/cfm
 ```

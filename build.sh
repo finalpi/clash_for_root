@@ -13,9 +13,9 @@ if [ "${SKIP_APK_BUILD:-0}" != "1" ] && [ -d "android" ]; then
   fi
   if [ -f "android/app/build/outputs/apk/release/app-release.apk" ]; then
     mkdir -p apk
-    cp -f "android/app/build/outputs/apk/release/app-release.apk" "apk/clash_for_magisk.apk"
+    cp -f "android/app/build/outputs/apk/release/app-release.apk" "apk/clash_for_root.apk"
   fi
 fi
 
-zip -r -o -X "clash_for_magisk-${VERSION}.zip" ./ \
-  -x '.git/*' -x '.gitignore' -x 'android/*' -x 'CHANGELOG.md' -x 'update.json' -x 'build.sh' -x '.github/*' -x 'docs/*' -x 'tests/*' -x '*.zip' -x '*.sha256' -x 'clash_for_magisk-*.apk'
+zip -r -o -X "clash_for_root-${VERSION}.zip" ./ \
+  -x '.git/*' -x '.gitignore' -x 'android/*' -x 'CHANGELOG.md' -x 'update.json' -x 'build.sh' -x '.github/*' -x 'docs/*' -x 'tests/*' -x '*.zip' -x '*.sha256' -x 'clash_for_root-*.apk' -x 'clash_for_magisk-*.apk'

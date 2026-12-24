@@ -201,6 +201,11 @@ grep -q '<h1>existing</h1>' "${clash_dir}/mihomo/dashboard/index.html" || { echo
 
 # Case 11: Static safety checks on shell scripts (syntax, non-destructive disable_ipv6, addrtype, tcp/53)
 for script in \
+  "${repo_dir}/customize.sh" \
+  "${repo_dir}/clash_service.sh" \
+  "${repo_dir}/uninstall.sh" \
+  "${repo_dir}/build.sh" \
+  "${repo_dir}/clash/scripts/start.sh" \
   "${repo_dir}/clash/scripts/clash.iptables" \
   "${repo_dir}/clash/scripts/clash.service" \
   "${repo_dir}/clash/scripts/clash.tool" \
@@ -210,6 +215,9 @@ for script in \
   "${repo_dir}/clash/scripts/webui.service"; do
   bash -n "${script}" || { echo "Case 11 failed: syntax error in ${script}" >&2; exit 1; }
 done
+if ! sed -n '/^  geox)/,/^    ;;/p' "${repo_dir}/clash/scripts/clash.tool" | grep -q 'update_geo="true"'; then
+  echo "Case 11 failed: manual clash.tool geox must enable update_geo=true" >&2; exit 1
+fi
 if sed -n '/^disable_ipv6()/,/^}/p' "${repo_dir}/clash/scripts/clash.iptables" | grep -q 'disable_ipv6=1'; then
   echo "Case 11 failed: disable_ipv6 still sets kernel disable_ipv6=1" >&2; exit 1
 fi

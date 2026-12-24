@@ -26,6 +26,16 @@ class ModuleRepository(private val context: Context) {
         val res = RootShell.exec("$WEBUI_SERVICE status", rootError())
         if (!res.isSuccess) return Result.failure(IllegalStateException(res.combinedOutput.ifBlank { context.getString(R.string.err_status_failed) }))
         val pairs = RootShell.parseBase64Pairs(res.stdout)
+        val mihomoInstalled = if (pairs.containsKey("mihomo_installed")) {
+            pairs["mihomo_installed"] == "true"
+        } else {
+            true
+        }
+        val hasValidConfig = if (pairs.containsKey("has_valid_config")) {
+            pairs["has_valid_config"] == "true"
+        } else {
+            true
+        }
         return Result.success(
             ModuleStatus(
                 running = pairs["running"] == "true",
@@ -35,7 +45,9 @@ class ModuleRepository(private val context: Context) {
                 mode = pairs["mode"].orEmpty().ifBlank { "tproxy" },
                 version = pairs["version"].orEmpty(),
                 configPath = pairs["config_path"].orEmpty().ifBlank { MIHOMO_CONFIG },
-                panelUrl = pairs["panel_url"].orEmpty().ifBlank { "http://127.0.0.1:9090/ui/" }
+                panelUrl = pairs["panel_url"].orEmpty().ifBlank { "http://127.0.0.1:9090/ui/" },
+                mihomoInstalled = mihomoInstalled,
+                hasValidConfig = hasValidConfig
             )
         )
     }
@@ -256,7 +268,7 @@ class ModuleRepository(private val context: Context) {
         val content = buildString {
             appendLine("# black/white list mode.")
             appendLine("mode:${config.mode}")
-            appendLine("# Managed by Clash for Magisk app")
+            appendLine("# Managed by Clash for Root app")
             config.selectedPackages.sorted().forEach { pkg ->
                 appendLine(pkg)
             }
