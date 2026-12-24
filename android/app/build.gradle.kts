@@ -33,21 +33,16 @@ android {
         }
     }
 
+    val keystorePath = System.getenv("KEYSTORE_PATH")
+    val hasReleaseKeystore = !keystorePath.isNullOrBlank() && File(keystorePath).exists()
+
     signingConfigs {
-        create("release") {
-            val keystorePath = System.getenv("KEYSTORE_PATH")
-            if (!keystorePath.isNullOrBlank() && File(keystorePath).exists()) {
-                storeFile = File(keystorePath)
+        if (hasReleaseKeystore) {
+            create("release") {
+                storeFile = File(keystorePath!!)
                 storePassword = System.getenv("KEYSTORE_PASSWORD") ?: ""
                 keyAlias = System.getenv("KEY_ALIAS") ?: ""
                 keyPassword = System.getenv("KEY_PASSWORD") ?: ""
-            } else {
-                // Fall back to debug signing config so self-built/CI release APKs are always installable via pm install -r
-                val debugSigning = signingConfigs.getByName("debug")
-                storeFile = debugSigning.storeFile
-                storePassword = debugSigning.storePassword
-                keyAlias = debugSigning.keyAlias
-                keyPassword = debugSigning.keyPassword
             }
         }
     }
@@ -56,7 +51,12 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("release")
+            // Use the built-in debug signingConfig directly when KEYSTORE_PATH is unset so AGP auto-generates debug.keystore on clean CI runners
+            signingConfig = if (hasReleaseKeystore) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
