@@ -882,17 +882,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun saveWifiRules(
-        useSsidMatching: Boolean,
         listMode: String,
-        ssids: List<String>,
-        restartAfter: Boolean
+        ssids: List<String>
     ) {
         val updated = _uiState.value.settings.copy(
-            useSsidMatching = useSsidMatching,
+            enableNetworkServiceControl = true,
+            useModuleOnWifi = true,
+            useSsidMatching = true,
             useWifiListMode = listMode,
             wifiSsids = ssids
         )
-        saveSettings(updated, restartAfter)
+        saveSettings(updated, restartAfter = false)
     }
 
     fun saveSubscriptionsOnly(urls: List<String>) {

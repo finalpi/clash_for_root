@@ -30,23 +30,28 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiFind
+import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +78,27 @@ import com.finalpi.clashformagisk.ui.components.ConnectedOption
 import com.finalpi.clashformagisk.ui.components.TonalCard
 import com.finalpi.clashformagisk.ui.components.tactileClickable
 
+private enum class WifiBehavior {
+    ALWAYS_ON,
+    ALWAYS_PAUSE,
+    EXCLUDE_SELECTED,
+    ONLY_SELECTED
+}
+
+private fun ModuleSettings.toWifiBehavior(): WifiBehavior = when {
+    !useModuleOnWifi -> WifiBehavior.ALWAYS_PAUSE
+    !useSsidMatching -> WifiBehavior.ALWAYS_ON
+    useWifiListMode == "whitelist" -> WifiBehavior.ONLY_SELECTED
+    else -> WifiBehavior.EXCLUDE_SELECTED
+}
+
+private fun ModuleSettings.withWifiBehavior(behavior: WifiBehavior): ModuleSettings = when (behavior) {
+    WifiBehavior.ALWAYS_ON -> copy(useModuleOnWifi = true, useSsidMatching = false)
+    WifiBehavior.ALWAYS_PAUSE -> copy(useModuleOnWifi = false, useSsidMatching = false)
+    WifiBehavior.EXCLUDE_SELECTED -> copy(useModuleOnWifi = true, useSsidMatching = true, useWifiListMode = "blacklist")
+    WifiBehavior.ONLY_SELECTED -> copy(useModuleOnWifi = true, useSsidMatching = true, useWifiListMode = "whitelist")
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
@@ -87,8 +113,17 @@ fun SettingsScreen(
     onOpenLogs: () -> Unit,
     onOpenDashboard: () -> Unit
 ) {
-    var draft by remember(state.settings) { mutableStateOf(state.settings) }
-    val isDirty = draft != state.settings
+    // Only network core settings (networkMode / ipv6 / dnsHijack) require Mihomo rule reload.
+    // Appearance & Wi-Fi automation save immediately with zero restart needed!
+    var netModeDraft by remember(state.settings.networkMode) { mutableStateOf(state.settings.networkMode) }
+    var ipv6Draft by remember(state.settings.ipv6) { mutableStateOf(state.settings.ipv6) }
+    var dnsHijackDraft by remember(state.settings.dnsHijack) { mutableStateOf(state.settings.dnsHijack) }
+    val isLegacyMode = netModeDraft != "tproxy" && netModeDraft != "tun"
+    var showLegacyModes by remember(isLegacyMode) { mutableStateOf(isLegacyMode) }
+
+    val isNetworkDirty = netModeDraft != state.settings.networkMode ||
+        ipv6Draft != state.settings.ipv6 ||
+        dnsHijackDraft != state.settings.dnsHijack
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -97,7 +132,7 @@ fun SettingsScreen(
                 start = 16.dp,
                 end = 16.dp,
                 top = 12.dp,
-                bottom = if (isDirty) 96.dp else 28.dp
+                bottom = if (isNetworkDirty) 96.dp else 28.dp
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -135,7 +170,7 @@ fun SettingsScreen(
                     ToolEntryRow(
                         icon = Icons.Rounded.Dashboard,
                         title = stringResource(R.string.tool_dashboard),
-                        subtitle = "${state.controller.baseUrl}/ui/",
+                        subtitle = stringResource(R.string.tool_dashboard_desc),
                         onClick = onOpenDashboard
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
@@ -180,101 +215,146 @@ fun SettingsScreen(
                 }
             }
 
-            // Network Mode, IPv6 & DNS Hijack
+            // Network Mode (TProxy / TUN first + collapsible legacy modes + plain-language hint), IPv6 & DNS
             item(key = "__network") {
+                val modeDescRes = when (netModeDraft) {
+                    "tun" -> R.string.net_mode_desc_tun
+                    "redirect" -> R.string.net_mode_desc_redirect
+                    "mixed" -> R.string.net_mode_desc_mixed
+                    "enhance" -> R.string.net_mode_desc_enhance
+                    else -> R.string.net_mode_desc_tproxy
+                }
                 TonalCard(cornerRadius = 26.dp) {
                     CardHeader(
                         title = stringResource(R.string.section_network),
-                        icon = Icons.Rounded.Lan
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    val networkModes = listOf(
-                        "tproxy" to "TProxy",
-                        "tun" to "TUN",
-                        "redirect" to "Redirect",
-                        "mixed" to "Mixed",
-                        "enhance" to "Enhance"
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        networkModes.forEach { (key, label) ->
-                            val selected = draft.networkMode == key
-                            val bg by animateColorAsState(
-                                targetValue = if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                animationSpec = AppMotion.effects(180),
-                                label = "netModeBg"
-                            )
-                            val fg by animateColorAsState(
-                                targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                animationSpec = AppMotion.effects(180),
-                                label = "netModeFg"
-                            )
-                            Surface(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .tactileClickable(pressedScale = 0.95f) {
-                                        draft = draft.copy(networkMode = key)
-                                    },
-                                shape = RoundedCornerShape(999.dp),
-                                color = bg
+                        icon = Icons.Rounded.Lan,
+                        trailing = {
+                            TextButton(
+                                onClick = { showLegacyModes = !showLegacyModes },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                             ) {
                                 Text(
-                                    text = label,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                    ),
-                                    color = fg
+                                    text = stringResource(if (showLegacyModes) R.string.net_mode_less else R.string.net_mode_more),
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                                Icon(
+                                    imageVector = if (showLegacyModes) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    ConnectedButtonGroup(
+                        options = listOf(
+                            ConnectedOption("tproxy", stringResource(R.string.net_mode_tproxy_label)),
+                            ConnectedOption("tun", stringResource(R.string.net_mode_tun_label))
+                        ),
+                        selected = netModeDraft,
+                        onSelect = { netModeDraft = it },
+                        itemHeight = 42.dp
+                    )
+
+                    AnimatedVisibility(
+                        visible = showLegacyModes,
+                        enter = expandVertically(AppMotion.defaultSpatial()) + fadeIn(AppMotion.effects()),
+                        exit = shrinkVertically(AppMotion.defaultSpatial()) + fadeOut(AppMotion.effects(140))
+                    ) {
+                        Column {
+                            Spacer(Modifier.height(8.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf(
+                                    "redirect" to "Redirect",
+                                    "mixed" to "Mixed",
+                                    "enhance" to "Enhance"
+                                ).forEach { (key, label) ->
+                                    val selected = netModeDraft == key
+                                    val bg by animateColorAsState(
+                                        targetValue = if (selected) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        animationSpec = AppMotion.effects(180),
+                                        label = "legacyModeBg"
+                                    )
+                                    val fg by animateColorAsState(
+                                        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        animationSpec = AppMotion.effects(180),
+                                        label = "legacyModeFg"
+                                    )
+                                    Surface(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .tactileClickable(pressedScale = 0.95f) { netModeDraft = key },
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = bg
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                            ),
+                                            color = fg
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
+
+                    Spacer(Modifier.height(10.dp))
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                    ) {
+                        Text(
+                            text = stringResource(modeDescRes),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
                     Spacer(Modifier.height(10.dp))
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                     SettingToggleRow(
                         title = stringResource(R.string.pref_ipv6),
                         subtitle = stringResource(R.string.pref_ipv6_desc),
-                        checked = draft.ipv6,
-                        onCheckedChange = { draft = draft.copy(ipv6 = it) }
+                        checked = ipv6Draft,
+                        onCheckedChange = { ipv6Draft = it }
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                     SettingToggleRow(
                         title = stringResource(R.string.pref_dns_hijack),
                         subtitle = stringResource(R.string.pref_dns_hijack_desc),
-                        checked = draft.dnsHijack,
-                        onCheckedChange = { draft = draft.copy(dnsHijack = it) }
+                        checked = dnsHijackDraft,
+                        onCheckedChange = { dnsHijackDraft = it }
                     )
                 }
             }
 
-            // Clean Wi-Fi Automation Card (zero ugly chip-wall — taps smoothly into WifiRulesScreen!)
+            // Intuitive Wi-Fi Automation Card: Mobile Data Toggle + 4-in-1 Wi-Fi Scene Cards (instant save!)
             item(key = "__wifi") {
-                val wifiSummary = remember(state.settings) {
-                    val s = state.settings
-                    if (!s.useSsidMatching) {
-                        null
-                    } else {
-                        val preview = s.wifiSsids.take(2).joinToString(", ")
-                        val suffix = if (s.wifiSsids.size > 2) " +${s.wifiSsids.size - 2}" else ""
-                        Triple(s.useWifiListMode, s.wifiSsids.size, preview + suffix)
-                    }
+                val s = state.settings
+                val behavior = remember(s.useModuleOnWifi, s.useSsidMatching, s.useWifiListMode) {
+                    s.toWifiBehavior()
                 }
-                val wifiRuleSubtitle = if (wifiSummary == null) {
-                    stringResource(R.string.wifi_rules_disabled_short)
+                val needsWifiList = behavior == WifiBehavior.EXCLUDE_SELECTED || behavior == WifiBehavior.ONLY_SELECTED
+                val modeLabel = stringResource(
+                    if (behavior == WifiBehavior.ONLY_SELECTED) R.string.wifi_policy_only
+                    else R.string.wifi_policy_exclude
+                )
+                val wifiRuleSubtitle = if (s.wifiSsids.isEmpty()) {
+                    stringResource(R.string.wifi_rules_summary_empty, modeLabel)
                 } else {
-                    val modeLabel = stringResource(
-                        if (wifiSummary.first == "blacklist") R.string.app_filter_blacklist_short
-                        else R.string.app_filter_whitelist_short
-                    )
-                    if (wifiSummary.second == 0) {
-                        stringResource(R.string.wifi_rules_summary_empty, modeLabel)
-                    } else {
-                        stringResource(R.string.wifi_rules_summary_items, modeLabel, wifiSummary.second, wifiSummary.third)
-                    }
+                    val preview = s.wifiSsids.take(2).joinToString(", ")
+                    val suffix = if (s.wifiSsids.size > 2) " +${s.wifiSsids.size - 2}" else ""
+                    stringResource(R.string.wifi_rules_summary_items, modeLabel, s.wifiSsids.size, preview + suffix)
                 }
 
                 TonalCard(cornerRadius = 26.dp) {
@@ -286,12 +366,14 @@ fun SettingsScreen(
                     SettingToggleRow(
                         title = stringResource(R.string.pref_net_ctrl),
                         subtitle = stringResource(R.string.pref_net_ctrl_desc),
-                        checked = draft.enableNetworkServiceControl,
-                        onCheckedChange = { draft = draft.copy(enableNetworkServiceControl = it) }
+                        checked = s.enableNetworkServiceControl,
+                        onCheckedChange = { enabled ->
+                            onSaveSettings(s.copy(enableNetworkServiceControl = enabled), false)
+                        }
                     )
 
                     AnimatedVisibility(
-                        visible = draft.enableNetworkServiceControl,
+                        visible = s.enableNetworkServiceControl,
                         enter = expandVertically(AppMotion.defaultSpatial()) + fadeIn(AppMotion.effects()),
                         exit = shrinkVertically(AppMotion.defaultSpatial()) + fadeOut(AppMotion.effects(140))
                     ) {
@@ -300,33 +382,92 @@ fun SettingsScreen(
                             SettingToggleRow(
                                 title = stringResource(R.string.pref_wifi_off),
                                 subtitle = stringResource(R.string.pref_wifi_off_desc),
-                                checked = draft.useModuleOnWifiDisconnect,
-                                onCheckedChange = { draft = draft.copy(useModuleOnWifiDisconnect = it) }
+                                checked = s.useModuleOnWifiDisconnect,
+                                onCheckedChange = { enabled ->
+                                    onSaveSettings(s.copy(useModuleOnWifiDisconnect = enabled), false)
+                                }
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                            SettingToggleRow(
-                                title = stringResource(R.string.pref_wifi_on),
-                                subtitle = stringResource(R.string.pref_wifi_on_desc),
-                                checked = draft.useModuleOnWifi,
-                                onCheckedChange = { draft = draft.copy(useModuleOnWifi = it) }
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = stringResource(R.string.wifi_policy_heading),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                            ToolEntryRow(
-                                icon = Icons.Rounded.WifiFind,
-                                iconTint = MaterialTheme.colorScheme.secondary,
-                                title = stringResource(R.string.wifi_rules_entry_title),
-                                subtitle = wifiRuleSubtitle,
-                                onClick = onOpenWifiRules
-                            )
+                            Spacer(Modifier.height(8.dp))
+
+                            // 2x2 Clear Mutually-Exclusive Wi-Fi Policy Grid
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    WifiSceneTile(
+                                        icon = Icons.Rounded.Wifi,
+                                        title = stringResource(R.string.wifi_policy_always_on),
+                                        subtitle = stringResource(R.string.wifi_policy_always_on_desc),
+                                        selected = behavior == WifiBehavior.ALWAYS_ON,
+                                        onClick = { onSaveSettings(s.withWifiBehavior(WifiBehavior.ALWAYS_ON), false) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    WifiSceneTile(
+                                        icon = Icons.Rounded.WifiOff,
+                                        title = stringResource(R.string.wifi_policy_always_pause),
+                                        subtitle = stringResource(R.string.wifi_policy_always_pause_desc),
+                                        selected = behavior == WifiBehavior.ALWAYS_PAUSE,
+                                        onClick = { onSaveSettings(s.withWifiBehavior(WifiBehavior.ALWAYS_PAUSE), false) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    WifiSceneTile(
+                                        icon = Icons.Rounded.WifiFind,
+                                        title = stringResource(R.string.wifi_policy_exclude),
+                                        subtitle = stringResource(R.string.wifi_policy_exclude_desc),
+                                        selected = behavior == WifiBehavior.EXCLUDE_SELECTED,
+                                        onClick = { onSaveSettings(s.withWifiBehavior(WifiBehavior.EXCLUDE_SELECTED), false) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    WifiSceneTile(
+                                        icon = Icons.Rounded.Shield,
+                                        title = stringResource(R.string.wifi_policy_only),
+                                        subtitle = stringResource(R.string.wifi_policy_only_desc),
+                                        selected = behavior == WifiBehavior.ONLY_SELECTED,
+                                        onClick = { onSaveSettings(s.withWifiBehavior(WifiBehavior.ONLY_SELECTED), false) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+
+                            AnimatedVisibility(
+                                visible = needsWifiList,
+                                enter = expandVertically(AppMotion.defaultSpatial()) + fadeIn(AppMotion.effects()),
+                                exit = shrinkVertically(AppMotion.defaultSpatial()) + fadeOut(AppMotion.effects(140))
+                            ) {
+                                Column {
+                                    Spacer(Modifier.height(10.dp))
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                                    ToolEntryRow(
+                                        icon = Icons.Rounded.WifiFind,
+                                        iconTint = MaterialTheme.colorScheme.secondary,
+                                        title = stringResource(R.string.wifi_rules_entry_title),
+                                        subtitle = wifiRuleSubtitle,
+                                        onClick = onOpenWifiRules
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Smart Floating Apply Bar: slides up ONLY when unsaved changes exist
+        // Single Smart Floating Apply Bar: slides up ONLY when Network core settings changed!
         AnimatedVisibility(
-            visible = isDirty,
+            visible = isNetworkDirty,
             enter = slideInVertically(AppMotion.defaultSpatial()) { it } + fadeIn(AppMotion.effects()),
             exit = slideOutVertically(AppMotion.defaultSpatial()) { it } + fadeOut(AppMotion.effects(140)),
             modifier = Modifier
@@ -339,35 +480,114 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 shadowElevation = 6.dp
             ) {
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
                 ) {
-                    OutlinedButton(
-                        onClick = { onSaveSettings(draft, false) },
-                        enabled = !state.busy && state.hasRoot,
-                        modifier = Modifier
-                            .weight(0.85f)
-                            .height(44.dp),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Text(stringResource(R.string.action_save))
-                    }
+                    val willRestart = state.status.running
                     Button(
-                        onClick = { onSaveSettings(draft, true) },
+                        onClick = {
+                            val updated = state.settings.copy(
+                                networkMode = netModeDraft,
+                                ipv6 = ipv6Draft,
+                                dnsHijack = dnsHijackDraft
+                            )
+                            onSaveSettings(updated, willRestart)
+                        },
                         enabled = !state.busy && state.hasRoot,
                         modifier = Modifier
-                            .weight(1.3f)
-                            .height(44.dp),
+                            .fillMaxWidth()
+                            .height(46.dp),
                         shape = RoundedCornerShape(14.dp)
                     ) {
-                        Text(stringResource(R.string.action_save_restart))
+                        Text(
+                            stringResource(
+                                if (willRestart) R.string.action_apply_changes else R.string.action_save_changes
+                            )
+                        )
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun WifiSceneTile(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val bg by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer
+        else MaterialTheme.colorScheme.surfaceContainerHigh,
+        animationSpec = AppMotion.effects(180),
+        label = "wifiSceneBg"
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+        else MaterialTheme.colorScheme.onSurface,
+        animationSpec = AppMotion.effects(180),
+        label = "wifiSceneFg"
+    )
+    val subFg by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.80f)
+        else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = AppMotion.effects(180),
+        label = "wifiSceneSubFg"
+    )
+
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .tactileClickable(pressedScale = 0.97f, onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+        color = bg
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+                if (selected) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = subFg,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

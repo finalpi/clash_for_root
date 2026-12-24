@@ -86,20 +86,18 @@ import com.finalpi.clashformagisk.ui.components.tactileClickable
 fun WifiRulesScreen(
     state: MainUiState,
     onRefreshWifi: () -> Unit,
-    onSaveWifiRules: (useSsidMatching: Boolean, listMode: String, ssids: List<String>, restartAfter: Boolean) -> Unit,
+    onSaveWifiRules: (listMode: String, ssids: List<String>) -> Unit,
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
 
-    var useSsidMatching by remember(state.settings) { mutableStateOf(state.settings.useSsidMatching) }
     var listMode by remember(state.settings) { mutableStateOf(state.settings.useWifiListMode) }
     var selectedSsids by remember(state.settings) { mutableStateOf(state.settings.wifiSsids) }
     var searchQuery by remember { mutableStateOf("") }
     var showAddDialog by remember { mutableStateOf(false) }
     var manualSsidInput by remember { mutableStateOf("") }
 
-    val isDirty = useSsidMatching != state.settings.useSsidMatching ||
-        listMode != state.settings.useWifiListMode ||
+    val isDirty = listMode != state.settings.useWifiListMode ||
         selectedSsids != state.settings.wifiSsids
 
     LaunchedEffect(Unit) {
@@ -168,7 +166,7 @@ fun WifiRulesScreen(
     }
 
     val modeShort = stringResource(
-        if (listMode == "blacklist") R.string.app_filter_blacklist_short else R.string.app_filter_whitelist_short
+        if (listMode == "blacklist") R.string.wifi_policy_exclude else R.string.wifi_policy_only
     )
 
     Scaffold(
@@ -182,11 +180,7 @@ fun WifiRulesScreen(
                             style = MaterialTheme.typography.titleLarge
                         )
                         Text(
-                            text = if (useSsidMatching) {
-                                stringResource(R.string.app_filter_subtitle, selectedSsids.size, modeShort)
-                            } else {
-                                stringResource(R.string.wifi_rules_disabled_short)
-                            },
+                            text = stringResource(R.string.app_filter_subtitle, selectedSsids.size, modeShort),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -245,19 +239,7 @@ fun WifiRulesScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Master SSID Matching Toggle
-                item(key = "__master") {
-                    TonalCard(contentPadding = 14.dp) {
-                        SettingToggleRow(
-                            title = stringResource(R.string.pref_ssid_match),
-                            subtitle = stringResource(R.string.pref_ssid_match_desc),
-                            checked = useSsidMatching,
-                            onCheckedChange = { useSsidMatching = it }
-                        )
-                    }
-                }
-
-                // Visual Mode Cards (Blacklist vs Whitelist)
+                // Visual Mode Cards (Exclude Selected vs Selected Only)
                 item(key = "__mode_cards") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -265,7 +247,7 @@ fun WifiRulesScreen(
                     ) {
                         WifiModeCard(
                             icon = Icons.Rounded.WifiOff,
-                            title = stringResource(R.string.app_filter_blacklist_short),
+                            title = stringResource(R.string.wifi_policy_exclude),
                             subtitle = stringResource(R.string.wifi_mode_blacklist_desc),
                             selected = listMode == "blacklist",
                             onClick = { listMode = "blacklist" },
@@ -273,7 +255,7 @@ fun WifiRulesScreen(
                         )
                         WifiModeCard(
                             icon = Icons.Rounded.Shield,
-                            title = stringResource(R.string.app_filter_whitelist_short),
+                            title = stringResource(R.string.wifi_policy_only),
                             subtitle = stringResource(R.string.wifi_mode_whitelist_desc),
                             selected = listMode == "whitelist",
                             onClick = { listMode = "whitelist" },
@@ -541,37 +523,23 @@ fun WifiRulesScreen(
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     shadowElevation = 6.dp
                 ) {
-                    Row(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
                     ) {
-                        OutlinedButton(
-                            onClick = {
-                                onSaveWifiRules(useSsidMatching, listMode, selectedSsids, false)
-                            },
-                            enabled = !state.busy && state.hasRoot,
-                            modifier = Modifier
-                                .weight(0.9f)
-                                .height(44.dp),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Text(stringResource(R.string.action_save))
-                        }
                         Button(
                             onClick = {
-                                onSaveWifiRules(useSsidMatching, listMode, selectedSsids, true)
+                                onSaveWifiRules(listMode, selectedSsids)
                                 onBack()
                             },
                             enabled = !state.busy && state.hasRoot,
                             modifier = Modifier
-                                .weight(1.3f)
-                                .height(44.dp),
+                                .fillMaxWidth()
+                                .height(46.dp),
                             shape = RoundedCornerShape(14.dp)
                         ) {
-                            Text(stringResource(R.string.action_save_restart))
+                            Text(stringResource(R.string.action_save_list))
                         }
                     }
                 }

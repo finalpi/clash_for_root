@@ -17,6 +17,9 @@
     <string name="action_done_close">Done</string>
     <string name="action_running">Running…</string>
     <string name="action_save">Save</string>
+    <string name="action_save_changes">Save Changes</string>
+    <string name="action_apply_changes">Apply Changes</string>
+    <string name="action_save_list">Save List</string>
     <string name="action_save_restart">Save &amp; Restart</string>
     <string name="action_add">Add</string>
     <string name="action_copy">Copy</string>
@@ -270,7 +273,9 @@
     <string name="err_profiles_load_failed">Failed to load subscription list</string>
     <string name="err_profiles_save_failed">Failed to save subscription manifest</string>
 
-    <string name="section_automation">Automation</string>
+    <string name="section_automation">Auto-Update</string>
+    <string name="pref_auto_update_title">Scheduled background update</string>
+    <string name="pref_auto_update_desc">Updates active subscription and routing rules every 6 hours, even when idle</string>
     <string name="pref_update_sub">Subscription updates</string>
     <string name="pref_update_sub_desc">Allow manual and scheduled fetches</string>
     <string name="pref_renew">Overwrite config</string>
@@ -281,7 +286,7 @@
     <string name="pref_cron_desc">Auto-update GeoX &amp; subscriptions (Cron + Doze-safe WorkManager)</string>
 
     <string name="section_assets">Assets &amp; Config</string>
-    <string name="action_update_geox">Update GeoX</string>
+    <string name="action_update_geox">GeoX Rules</string>
     <string name="action_update_ui">Update UI</string>
     <string name="action_view_yaml">View config.yaml</string>
     <string name="config_viewer_title">config.yaml</string>
@@ -292,10 +297,11 @@
     <string name="title_settings">Settings</string>
     <string name="section_tools">Tools</string>
     <string name="tool_app_filter">App Filter</string>
-    <string name="tool_app_filter_desc">Per-app blacklist / whitelist (package.list.cfg)</string>
+    <string name="tool_app_filter_desc">Choose which apps bypass or exclusively use proxy</string>
     <string name="tool_kernel">Mihomo Core</string>
     <string name="tool_kernel_desc">Version, Stable / Alpha channel &amp; mirror</string>
     <string name="tool_dashboard">Web Dashboard</string>
+    <string name="tool_dashboard_desc">Open built-in Zashboard web console</string>
     <string name="tool_logs">Logs</string>
     <string name="tool_logs_desc">Runtime, core and network switch logs</string>
 
@@ -307,41 +313,59 @@
     <string name="pref_dynamic_color_desc">Match Material You wallpaper palette</string>
 
     <string name="section_network">Network</string>
-    <string name="pref_ipv6">IPv6</string>
-    <string name="pref_ipv6_desc">Block app IPv6 leaks when off (preserves VoLTE/5G)</string>
-    <string name="pref_dns_hijack">DNS Hijack</string>
-    <string name="pref_dns_hijack_desc">Redirect port 53 to Mihomo; turn off for AdGuard Home</string>
+    <string name="net_mode_tproxy_label">TProxy (Recommended)</string>
+    <string name="net_mode_tun_label">TUN (Compatible)</string>
+    <string name="net_mode_more">More</string>
+    <string name="net_mode_less">Less</string>
+    <string name="net_mode_desc_tproxy">Fastest and most power-efficient. Recommended for most devices.</string>
+    <string name="net_mode_desc_tun">Virtual NIC mode. Switch here if some apps misbehave under TProxy.</string>
+    <string name="net_mode_desc_redirect">Proxies TCP only while UDP goes direct (for legacy kernels).</string>
+    <string name="net_mode_desc_mixed">Routes TCP via Redirect and UDP via TUN (hybrid compatibility).</string>
+    <string name="net_mode_desc_enhance">Routes TCP via Redirect and UDP via TProxy.</string>
+    <string name="pref_ipv6">IPv6 Proxy</string>
+    <string name="pref_ipv6_desc">Blocks app IPv6 leaks when off while keeping VoLTE and 5G</string>
+    <string name="pref_dns_hijack">Intercept System DNS</string>
+    <string name="pref_dns_hijack_desc">Recommended for reliable DNS; turn off if using AdGuard Home</string>
 
     <string name="section_wifi">Wi-Fi Automation</string>
     <string name="wifi_refresh">Scan Saved</string>
     <string name="wifi_loading">Loading…</string>
-    <string name="pref_net_ctrl">Auto control by network</string>
-    <string name="pref_net_ctrl_desc">Toggle service automatically on Wi-Fi changes</string>
+    <string name="pref_net_ctrl">Auto-toggle by network</string>
+    <string name="pref_net_ctrl_desc">Automatically start or pause proxy when switching networks</string>
     <string name="pref_ssid_match">Match SSID list</string>
     <string name="pref_ssid_match_desc">Control module using the SSIDs below</string>
-    <string name="pref_wifi_off">Enable on cellular</string>
-    <string name="pref_wifi_off_desc">Start proxy when Wi-Fi disconnects</string>
+    <string name="pref_wifi_off">Enable on mobile data</string>
+    <string name="pref_wifi_off_desc">Start proxy automatically when using cellular data</string>
     <string name="pref_wifi_on">Enable on Wi-Fi</string>
     <string name="pref_wifi_on_desc">Keep proxy active on Wi-Fi</string>
+    <string name="wifi_policy_heading">When connected to Wi-Fi</string>
+    <string name="wifi_policy_always_on">Always On</string>
+    <string name="wifi_policy_always_on_desc">Keep active on any Wi-Fi</string>
+    <string name="wifi_policy_always_pause">Always Pause</string>
+    <string name="wifi_policy_always_pause_desc">Pause on any Wi-Fi</string>
+    <string name="wifi_policy_exclude">Exclude Selected</string>
+    <string name="wifi_policy_exclude_desc">Pause on listed Wi-Fi only</string>
+    <string name="wifi_policy_only">Selected Only</string>
+    <string name="wifi_policy_only_desc">Run on listed Wi-Fi only</string>
     <string name="wifi_mode_blacklist">Blacklist (pause)</string>
     <string name="wifi_mode_whitelist">Whitelist (enable)</string>
     <string name="wifi_selected_label">Active SSIDs (tap to remove)</string>
     <string name="wifi_empty">None</string>
     <string name="wifi_input_hint">Add SSID manually</string>
     <string name="wifi_saved_label">Saved Wi-Fi networks</string>
-    <string name="wifi_rules_title">Wi-Fi Rules</string>
-    <string name="wifi_rules_entry_title">Wi-Fi SSID rules</string>
+    <string name="wifi_rules_title">Wi-Fi List</string>
+    <string name="wifi_rules_entry_title">Choose Wi-Fi networks</string>
     <string name="wifi_rules_disabled_short">SSID matching off</string>
-    <string name="wifi_rules_summary_empty">%1$s · No Wi-Fi selected</string>
+    <string name="wifi_rules_summary_empty">%1$s · None selected yet</string>
     <string name="wifi_rules_summary_items">%1$s · %2$d selected: %3$s</string>
-    <string name="wifi_mode_blacklist_desc">Pause proxy on listed Wi-Fi</string>
+    <string name="wifi_mode_blacklist_desc">Pause proxy when connected to listed Wi-Fi</string>
     <string name="wifi_mode_whitelist_desc">Enable proxy only on listed Wi-Fi</string>
     <string name="wifi_current_connected">Connected now</string>
     <string name="wifi_in_list">In list</string>
     <string name="wifi_add_to_list">Add</string>
     <string name="wifi_search_hint">Search %1$d saved Wi-Fi…</string>
     <string name="wifi_quick_add_query">Add \"%1$s\" to list</string>
-    <string name="wifi_manual_add_title">Add Wi-Fi SSID</string>
+    <string name="wifi_manual_add_title">Add Wi-Fi Name</string>
     <string name="wifi_section_selected">Selected</string>
     <string name="wifi_empty_selected_hint">No Wi-Fi added yet. Pick from saved networks below or tap + to add.</string>
     <string name="wifi_no_match">No matching saved Wi-Fi</string>
@@ -351,10 +375,10 @@
 
     <!-- App Filter -->
     <string name="app_filter_subtitle">%1$d selected · %2$s</string>
-    <string name="app_filter_blacklist_short">Blacklist</string>
-    <string name="app_filter_whitelist_short">Whitelist</string>
-    <string name="app_filter_blacklist">Blacklist (bypass proxy)</string>
-    <string name="app_filter_whitelist">Whitelist (proxy only)</string>
+    <string name="app_filter_blacklist_short">Bypass</string>
+    <string name="app_filter_whitelist_short">Proxy Only</string>
+    <string name="app_filter_blacklist">Bypass selected apps</string>
+    <string name="app_filter_whitelist">Proxy selected only</string>
     <string name="app_filter_search">Search apps…</string>
     <string name="app_filter_system">System</string>
     <string name="app_filter_saved">Saved app filter (%1$d apps)</string>

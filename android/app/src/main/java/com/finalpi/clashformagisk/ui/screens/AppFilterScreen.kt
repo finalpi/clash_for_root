@@ -125,29 +125,29 @@ fun AppFilterScreen(
         },
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
-                    OutlinedButton(
-                        onClick = { onSave(state.appFilter.copy(mode = mode, selectedPackages = selected), false) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp),
-                        shape = RoundedCornerShape(14.dp)
-                    ) { Text(stringResource(R.string.action_save)) }
+                    val willRestart = state.status.running
                     Button(
                         onClick = {
-                            onSave(state.appFilter.copy(mode = mode, selectedPackages = selected), true)
+                            onSave(state.appFilter.copy(mode = mode, selectedPackages = selected), willRestart)
                             onBack()
                         },
+                        enabled = !state.busy && state.hasRoot,
                         modifier = Modifier
-                            .weight(1.3f)
-                            .height(44.dp),
+                            .fillMaxWidth()
+                            .height(46.dp),
                         shape = RoundedCornerShape(14.dp)
-                    ) { Text(stringResource(R.string.action_save_restart)) }
+                    ) {
+                        Text(
+                            stringResource(
+                                if (willRestart) R.string.action_apply_changes else R.string.action_save_list
+                            )
+                        )
+                    }
                 }
             }
         }

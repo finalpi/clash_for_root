@@ -166,7 +166,6 @@ fun ProfilesScreen(
     var viewingConfigTitle by remember { mutableStateOf("") }
     var viewingProfileId by remember { mutableStateOf<String?>(null) }
     var showUpdatedInsteadOfExpire by remember { mutableStateOf(false) }
-    var automationExpanded by remember { mutableStateOf(false) }
 
     val configCopiedMsg = stringResource(R.string.config_copied)
     val subCopiedMsg = stringResource(R.string.sub_url_copied)
@@ -465,106 +464,58 @@ fun ProfilesScreen(
                 }
             }
 
-            // Streamlined Collapsible Automation Card (keeps subscription cards the hero!)
+            // Simplified 1-Switch Scheduled Auto-Update Card (replaces 4 legacy CLI switches!)
             item(key = "__automation") {
                 val s = state.settings
-                val chevronAngle by animateFloatAsState(
-                    targetValue = if (automationExpanded) 180f else 0f,
-                    animationSpec = AppMotion.fastSpatial(),
-                    label = "autoChevron"
-                )
                 TonalCard(cornerRadius = 26.dp, contentPadding = 16.dp) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .tactileClickable(pressedScale = 0.99f) {
-                                automationExpanded = !automationExpanded
-                            },
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoMode,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.secondary,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                            }
-                            Spacer(Modifier.width(10.dp))
-                            Column {
-                                Text(
-                                    text = stringResource(R.string.section_automation),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = stringResource(
-                                        if (s.runCrontab || s.updateSubscription) R.string.profile_auto_on_summary
-                                        else R.string.profile_auto_off_summary
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Icon(
-                            imageVector = Icons.Rounded.ExpandMore,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        Box(
                             modifier = Modifier
-                                .size(22.dp)
-                                .graphicsLayer { rotationZ = chevronAngle }
-                        )
-                    }
-
-                    AnimatedVisibility(
-                        visible = automationExpanded,
-                        enter = expandVertically(AppMotion.defaultSpatial()) + fadeIn(AppMotion.effects()),
-                        exit = shrinkVertically(AppMotion.defaultSpatial()) + fadeOut(AppMotion.effects(140))
-                    ) {
-                        Column {
-                            Spacer(Modifier.height(10.dp))
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-                            SettingToggleRow(
-                                title = stringResource(R.string.pref_update_sub),
-                                subtitle = stringResource(R.string.pref_update_sub_desc),
-                                checked = s.updateSubscription,
-                                onCheckedChange = { onSaveSettings(s.copy(updateSubscription = it), false) }
-                            )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-                            SettingToggleRow(
-                                title = stringResource(R.string.pref_renew),
-                                subtitle = stringResource(R.string.pref_renew_desc),
-                                checked = s.renew,
-                                onCheckedChange = { onSaveSettings(s.copy(renew = it), false) }
-                            )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-                            SettingToggleRow(
-                                title = stringResource(R.string.pref_custom_rules),
-                                subtitle = stringResource(R.string.pref_custom_rules_desc),
-                                checked = s.customRulesSubs,
-                                onCheckedChange = { onSaveSettings(s.copy(customRulesSubs = it), false) }
-                            )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-                            SettingToggleRow(
-                                title = stringResource(R.string.pref_cron),
-                                subtitle = stringResource(R.string.pref_cron_desc),
-                                checked = s.runCrontab,
-                                onCheckedChange = { onSaveSettings(s.copy(runCrontab = it), false) }
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoMode,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(19.dp)
                             )
                         }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.pref_auto_update_title),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(R.string.pref_auto_update_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = s.runCrontab,
+                            enabled = !state.busy && state.hasRoot,
+                            onCheckedChange = { enabled ->
+                                val next = if (enabled) {
+                                    s.copy(
+                                        runCrontab = true,
+                                        updateSubscription = true,
+                                        renew = true
+                                    )
+                                } else {
+                                    s.copy(runCrontab = false)
+                                }
+                                onSaveSettings(next, false)
+                            }
+                        )
                     }
                 }
             }

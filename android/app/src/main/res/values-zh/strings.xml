@@ -16,7 +16,10 @@
     <string name="action_close">关闭</string>
     <string name="action_done_close">完成</string>
     <string name="action_running">执行中…</string>
-    <string name="action_save">仅保存</string>
+    <string name="action_save">保存</string>
+    <string name="action_save_changes">保存更改</string>
+    <string name="action_apply_changes">应用并生效</string>
+    <string name="action_save_list">保存名单</string>
     <string name="action_save_restart">保存并重启</string>
     <string name="action_add">添加</string>
     <string name="action_copy">复制</string>
@@ -271,6 +274,8 @@
     <string name="err_profiles_save_failed">保存订阅清单失败</string>
 
     <string name="section_automation">自动更新</string>
+    <string name="pref_auto_update_title">后台定时自动更新</string>
+    <string name="pref_auto_update_desc">每 6 小时自动更新当前订阅和分流规则库，息屏也可执行</string>
     <string name="pref_update_sub">订阅更新</string>
     <string name="pref_update_sub_desc">允许手动或定时拉取订阅</string>
     <string name="pref_renew">覆盖配置</string>
@@ -281,7 +286,7 @@
     <string name="pref_cron_desc">自动更新 GeoX 与订阅（Cron + 防休眠后台调度）</string>
 
     <string name="section_assets">资源与配置</string>
-    <string name="action_update_geox">更新 GeoX</string>
+    <string name="action_update_geox">更新分流库</string>
     <string name="action_update_ui">更新面板</string>
     <string name="action_view_yaml">查看 config.yaml</string>
     <string name="config_viewer_title">config.yaml</string>
@@ -292,10 +297,11 @@
     <string name="title_settings">设置</string>
     <string name="section_tools">工具</string>
     <string name="tool_app_filter">应用分流</string>
-    <string name="tool_app_filter_desc">黑白名单控制代理应用（package.list.cfg）</string>
+    <string name="tool_app_filter_desc">选择哪些 App 不走代理或仅代理指定 App</string>
     <string name="tool_kernel">Mihomo 内核</string>
     <string name="tool_kernel_desc">版本检测、稳定版 / Alpha 通道与镜像加速</string>
     <string name="tool_dashboard">Web 面板</string>
+    <string name="tool_dashboard_desc">打开内置 Zashboard 网页控制台</string>
     <string name="tool_logs">运行日志</string>
     <string name="tool_logs_desc">查看运行、内核与切网日志</string>
 
@@ -307,35 +313,53 @@
     <string name="pref_dynamic_color_desc">跟随系统壁纸 Material You 配色</string>
 
     <string name="section_network">网络</string>
-    <string name="pref_ipv6">IPv6</string>
-    <string name="pref_ipv6_desc">关闭时安全拦截 App IPv6 泄漏（保留 VoLTE 与 5G）</string>
-    <string name="pref_dns_hijack">DNS 劫持</string>
-    <string name="pref_dns_hijack_desc">将 53 端口重定向至 Mihomo，配合 AdGuard Home 时可关闭</string>
+    <string name="net_mode_tproxy_label">TProxy（推荐）</string>
+    <string name="net_mode_tun_label">TUN（兼容）</string>
+    <string name="net_mode_more">更多模式</string>
+    <string name="net_mode_less">收起</string>
+    <string name="net_mode_desc_tproxy">性能最好、最省电，绝大多数手机推荐默认使用。</string>
+    <string name="net_mode_desc_tun">虚拟网卡模式，若 TProxy 下个别应用异常可切此项。</string>
+    <string name="net_mode_desc_redirect">仅代理 TCP、UDP 直连，适合老旧内核设备。</string>
+    <string name="net_mode_desc_mixed">TCP 走 Redirect、UDP 走 TUN，混合兼容模式。</string>
+    <string name="net_mode_desc_enhance">TCP 走 Redirect、UDP 走 TProxy。</string>
+    <string name="pref_ipv6">IPv6 代理</string>
+    <string name="pref_ipv6_desc">关闭时自动防 IPv6 泄漏，不影响通话与 5G</string>
+    <string name="pref_dns_hijack">接管系统 DNS</string>
+    <string name="pref_dns_hijack_desc">推荐开启防解析失败；搭配 AdGuard Home 时可关闭</string>
 
     <string name="section_wifi">Wi-Fi 自动化</string>
     <string name="wifi_refresh">读取 Wi-Fi</string>
     <string name="wifi_loading">读取中…</string>
-    <string name="pref_net_ctrl">按网络自动开关</string>
-    <string name="pref_net_ctrl_desc">根据 Wi-Fi 状态自动启停服务</string>
+    <string name="pref_net_ctrl">按网络自动启停</string>
+    <string name="pref_net_ctrl_desc">根据流量与 Wi-Fi 状态自动开关代理</string>
     <string name="pref_ssid_match">按 SSID 匹配</string>
     <string name="pref_ssid_match_desc">按下方 SSID 列表决定是否启用</string>
-    <string name="pref_wifi_off">移动网络启用</string>
-    <string name="pref_wifi_off_desc">Wi-Fi 断开时启动代理</string>
+    <string name="pref_wifi_off">使用流量时开启代理</string>
+    <string name="pref_wifi_off_desc">断开 Wi-Fi 切到移动数据时自动开启</string>
     <string name="pref_wifi_on">Wi-Fi 下启用</string>
     <string name="pref_wifi_on_desc">连接 Wi-Fi 时保持运行</string>
+    <string name="wifi_policy_heading">连接 Wi-Fi 时</string>
+    <string name="wifi_policy_always_on">全部开启</string>
+    <string name="wifi_policy_always_on_desc">连任何 Wi-Fi 都保持开启</string>
+    <string name="wifi_policy_always_pause">全部暂停</string>
+    <string name="wifi_policy_always_pause_desc">连上 Wi-Fi 自动暂停</string>
+    <string name="wifi_policy_exclude">排除指定 Wi-Fi</string>
+    <string name="wifi_policy_exclude_desc">连上所选 Wi-Fi 时暂停</string>
+    <string name="wifi_policy_only">仅指定 Wi-Fi</string>
+    <string name="wifi_policy_only_desc">只在所选 Wi-Fi 下开启</string>
     <string name="wifi_mode_blacklist">黑名单（命中停用）</string>
     <string name="wifi_mode_whitelist">白名单（命中启用）</string>
     <string name="wifi_selected_label">已选 SSID（点击移除）</string>
     <string name="wifi_empty">暂无</string>
-    <string name="wifi_input_hint">输入 SSID</string>
+    <string name="wifi_input_hint">输入 Wi-Fi 名称</string>
     <string name="wifi_saved_label">已保存的 Wi-Fi</string>
     <string name="wifi_rules_title">Wi-Fi 名单</string>
-    <string name="wifi_rules_entry_title">Wi-Fi 名单规则</string>
-    <string name="wifi_rules_disabled_short">未开启 SSID 匹配</string>
-    <string name="wifi_rules_summary_empty">%1$s · 暂未选择 Wi-Fi</string>
+    <string name="wifi_rules_entry_title">选择 Wi-Fi 名单</string>
+    <string name="wifi_rules_disabled_short">未开启名单</string>
+    <string name="wifi_rules_summary_empty">%1$s · 暂未选择，点此挑选</string>
     <string name="wifi_rules_summary_items">%1$s · 已选 %2$d 个：%3$s</string>
-    <string name="wifi_mode_blacklist_desc">连上以下 Wi-Fi 时暂停代理</string>
-    <string name="wifi_mode_whitelist_desc">仅连上以下 Wi-Fi 时开启代理</string>
+    <string name="wifi_mode_blacklist_desc">连上以下 Wi-Fi 时暂停代理，其余正常开启</string>
+    <string name="wifi_mode_whitelist_desc">仅连上以下 Wi-Fi 时开启，其余暂停代理</string>
     <string name="wifi_current_connected">当前已连接</string>
     <string name="wifi_in_list">已在名单</string>
     <string name="wifi_add_to_list">加入名单</string>
@@ -351,10 +375,10 @@
 
     <!-- 应用分流 -->
     <string name="app_filter_subtitle">已选 %1$d 个 · %2$s</string>
-    <string name="app_filter_blacklist_short">黑名单</string>
-    <string name="app_filter_whitelist_short">白名单</string>
-    <string name="app_filter_blacklist">黑名单（绕过代理）</string>
-    <string name="app_filter_whitelist">白名单（仅代理）</string>
+    <string name="app_filter_blacklist_short">排除模式</string>
+    <string name="app_filter_whitelist_short">仅代理模式</string>
+    <string name="app_filter_blacklist">所选 App 不走代理</string>
+    <string name="app_filter_whitelist">仅代理所选 App</string>
     <string name="app_filter_search">搜索应用…</string>
     <string name="app_filter_system">系统</string>
     <string name="app_filter_saved">已保存应用分流（%1$d 个）</string>
