@@ -1,0 +1,222 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Clash for Magisk</string>
+
+    <!-- 底部导航 -->
+    <string name="tab_overview">概览</string>
+    <string name="tab_proxies">代理</string>
+    <string name="tab_profiles">订阅</string>
+    <string name="tab_settings">设置</string>
+
+    <!-- 通用操作 -->
+    <string name="action_refresh">刷新</string>
+    <string name="action_retry">重试</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_close">关闭</string>
+    <string name="action_done_close">完成</string>
+    <string name="action_running">执行中…</string>
+    <string name="action_save">仅保存</string>
+    <string name="action_save_restart">保存并重启</string>
+    <string name="action_add">添加</string>
+    <string name="action_copy">复制</string>
+    <string name="action_clear">清除</string>
+    <string name="action_back">返回</string>
+    <string name="action_paste">粘贴</string>
+    <string name="action_delete">删除</string>
+    <string name="action_open_browser">浏览器打开</string>
+
+    <!-- Root -->
+    <string name="root_missing_title">未获取 Root 权限</string>
+    <string name="root_missing_desc">请在 Magisk / KernelSU / APatch 中授予本应用 Root 权限。</string>
+    <string name="root_missing_toast">未获取到 Root 权限，请在 Root 管理器中授权</string>
+
+    <!-- 概览 -->
+    <string name="status_running">运行中</string>
+    <string name="status_stopped">已停止</string>
+    <string name="status_running_sub">Mihomo 运行正常</string>
+    <string name="status_stopped_sub">点击右侧开关启动</string>
+    <string name="action_start">启动</string>
+    <string name="action_stop">停止</string>
+    <string name="action_restart">重启</string>
+    <string name="action_update_sub">更新订阅</string>
+    <string name="action_dashboard">面板</string>
+
+    <string name="section_proxy_mode">代理模式</string>
+    <string name="mode_rule">规则</string>
+    <string name="mode_global">全局</string>
+    <string name="mode_direct">直连</string>
+    <string name="mode_switched">已切换为%1$s模式</string>
+    <string name="mode_switch_failed">切换失败，请确认 Mihomo 正在运行</string>
+
+    <string name="section_traffic">实时流量</string>
+    <string name="traffic_connections">%1$d 连接</string>
+    <string name="traffic_download">下载</string>
+    <string name="traffic_upload">上传</string>
+
+    <string name="section_connectivity">连通性</string>
+    <string name="action_test">测速</string>
+    <string name="latency_testing">测速中</string>
+    <string name="latency_timeout">超时</string>
+
+    <string name="section_kernel">Mihomo 内核</string>
+    <string name="kernel_checking">检查中</string>
+    <string name="kernel_update_available">有更新</string>
+    <string name="kernel_up_to_date">最新</string>
+    <string name="kernel_unknown">未知</string>
+    <string name="kernel_current">当前</string>
+    <string name="kernel_latest_stable">最新稳定版</string>
+    <string name="kernel_latest_alpha">最新 Alpha</string>
+    <string name="kernel_not_installed">未安装</string>
+    <string name="kernel_querying">查询中…</string>
+    <string name="kernel_query_failed">查询失败</string>
+    <string name="kernel_channel_stable">稳定版</string>
+    <string name="kernel_channel_alpha">Alpha</string>
+    <string name="kernel_mirror_title">镜像加速</string>
+    <string name="kernel_mirror_desc">使用 ghfast.top 加速内核与资源下载</string>
+    <string name="kernel_check">检查</string>
+    <string name="kernel_update_to">更新至 %1$s</string>
+    <string name="kernel_install_update">安装 / 更新</string>
+    <string name="kernel_dialog_title">更新 Mihomo 内核</string>
+    <string name="kernel_dialog_msg">将下载并安装 Mihomo %1$s（%2$s），运行中的服务会自动重启，是否继续？</string>
+    <string name="kernel_via_mirror">ghfast.top 加速</string>
+    <string name="kernel_via_direct">直连 GitHub</string>
+    <string name="kernel_confirm_update">立即更新</string>
+
+    <!-- 代理 -->
+    <string name="title_proxies">代理</string>
+    <string name="proxies_loading">正在加载节点…</string>
+    <string name="proxies_stopped">Mihomo 未运行</string>
+    <string name="proxies_empty">暂无策略组</string>
+    <string name="proxies_start_hint">启动服务后即可切换节点与测速。</string>
+    <string name="proxies_start_btn">启动 Mihomo</string>
+    <string name="proxies_reload">重新加载</string>
+    <string name="proxies_search_hint">搜索节点（%1$d）…</string>
+    <string name="proxies_selected">当前选中</string>
+    <string name="proxies_switched">%1$s → %2$s</string>
+    <string name="proxies_switch_failed">当前策略组不支持手动切换</string>
+    <string name="proxies_delay_done">测速完成（%1$d 个节点）</string>
+    <string name="proxies_delay_empty">未获取到测速结果</string>
+
+    <!-- 订阅 -->
+    <string name="title_profiles">订阅</string>
+    <string name="section_subscriptions">订阅链接</string>
+    <string name="sub_empty">暂未添加订阅，点击右上角“添加”写入配置。</string>
+    <string name="sub_item_title">订阅 #%1$d</string>
+    <string name="sub_safe_hint">更新前自动校验配置并补全防断网参数，失败自动回滚。</string>
+    <string name="sub_update_btn">更新订阅</string>
+    <string name="sub_need_single_url">整份更新需保留 1 条订阅链接</string>
+    <string name="sub_add_title">添加订阅</string>
+    <string name="sub_url_label">Mihomo / Clash 订阅链接</string>
+    <string name="sub_url_invalid">链接需以 http:// 或 https:// 开头</string>
+    <string name="sub_add_confirm">保存</string>
+    <string name="sub_saved">已保存 %1$d 条订阅</string>
+    <string name="sub_save_failed">保存订阅失败</string>
+
+    <string name="section_automation">自动更新</string>
+    <string name="pref_update_sub">订阅更新</string>
+    <string name="pref_update_sub_desc">允许手动或定时拉取订阅</string>
+    <string name="pref_renew">覆盖配置</string>
+    <string name="pref_renew_desc">更新时整份替换 config.yaml</string>
+    <string name="pref_custom_rules">同步规则</string>
+    <string name="pref_custom_rules_desc">仅非覆盖模式下合并订阅 rules</string>
+    <string name="pref_cron">定时任务</string>
+    <string name="pref_cron_desc">按 Cron 表达式自动更新 GeoX 与订阅</string>
+
+    <string name="section_assets">资源与配置</string>
+    <string name="action_update_geox">更新 GeoX</string>
+    <string name="action_update_ui">更新面板</string>
+    <string name="action_view_yaml">查看 config.yaml</string>
+    <string name="config_viewer_title">config.yaml</string>
+    <string name="config_loading">正在读取 config.yaml…</string>
+    <string name="config_copied">已复制全部配置</string>
+
+    <!-- 设置 -->
+    <string name="title_settings">设置</string>
+    <string name="section_tools">工具</string>
+    <string name="tool_app_filter">应用分流</string>
+    <string name="tool_app_filter_desc">黑白名单控制代理应用（package.list.cfg）</string>
+    <string name="tool_dashboard">Web 面板</string>
+    <string name="tool_logs">运行日志</string>
+    <string name="tool_logs_desc">查看运行、内核与切网日志</string>
+
+    <string name="section_network">网络</string>
+    <string name="pref_ipv6">IPv6</string>
+    <string name="pref_ipv6_desc">关闭时自动阻止 IPv6 泄漏</string>
+
+    <string name="section_wifi">Wi-Fi 自动化</string>
+    <string name="wifi_refresh">读取 Wi-Fi</string>
+    <string name="wifi_loading">读取中…</string>
+    <string name="pref_net_ctrl">按网络自动开关</string>
+    <string name="pref_net_ctrl_desc">根据 Wi-Fi 状态自动启停服务</string>
+    <string name="pref_ssid_match">按 SSID 匹配</string>
+    <string name="pref_ssid_match_desc">按下方 SSID 列表决定是否启用</string>
+    <string name="pref_wifi_off">移动网络启用</string>
+    <string name="pref_wifi_off_desc">Wi-Fi 断开时启动代理</string>
+    <string name="pref_wifi_on">Wi-Fi 下启用</string>
+    <string name="pref_wifi_on_desc">连接 Wi-Fi 时保持运行</string>
+    <string name="wifi_mode_blacklist">黑名单（命中停用）</string>
+    <string name="wifi_mode_whitelist">白名单（命中启用）</string>
+    <string name="wifi_selected_label">已选 SSID（点击移除）</string>
+    <string name="wifi_empty">暂无</string>
+    <string name="wifi_input_hint">输入 SSID</string>
+    <string name="wifi_saved_label">已保存的 Wi-Fi</string>
+    <string name="settings_saved">设置已保存</string>
+    <string name="settings_save_failed">保存设置失败</string>
+
+    <!-- 应用分流 -->
+    <string name="app_filter_subtitle">已选 %1$d 个 · %2$s</string>
+    <string name="app_filter_blacklist_short">黑名单</string>
+    <string name="app_filter_whitelist_short">白名单</string>
+    <string name="app_filter_blacklist">黑名单（绕过代理）</string>
+    <string name="app_filter_whitelist">白名单（仅代理）</string>
+    <string name="app_filter_search">搜索应用…</string>
+    <string name="app_filter_system">系统</string>
+    <string name="app_filter_saved">已保存应用分流（%1$d 个）</string>
+    <string name="app_filter_save_failed">保存应用分流失败</string>
+
+    <!-- 日志与面板 -->
+    <string name="title_logs">日志</string>
+    <string name="log_runs">运行</string>
+    <string name="log_mihomo">内核</string>
+    <string name="log_netswitch">切网</string>
+    <string name="logs_loading">正在读取日志…</string>
+    <string name="logs_empty">暂无日志内容</string>
+    <string name="logs_copied">日志已复制</string>
+    <string name="title_dashboard">Mihomo 面板</string>
+
+    <!-- 实时操作终端与提示 -->
+    <string name="op_start">启动 Mihomo</string>
+    <string name="op_stop">停止 Mihomo</string>
+    <string name="op_restart">重启 Mihomo</string>
+    <string name="op_subscription">更新订阅</string>
+    <string name="op_kernel">更新 Mihomo 内核</string>
+    <string name="op_geox">更新 GeoX</string>
+    <string name="op_zashboard">更新面板</string>
+    <string name="op_apply_settings">应用设置并重启</string>
+    <string name="op_apply_app_filter">应用分流并重启</string>
+    <string name="op_connecting">正在执行…</string>
+    <string name="op_done">%1$s完成</string>
+    <string name="op_failed">%1$s失败</string>
+    <string name="op_finished_fallback">操作已完成。</string>
+    <string name="op_failed_fallback">执行失败（退出码 %1$d）。</string>
+    <string name="mirror_enabled">已开启 ghfast.top 镜像加速</string>
+    <string name="mirror_disabled">已关闭镜像加速（直连 GitHub）</string>
+    <string name="channel_stable_toast">已切换至稳定版通道</string>
+    <string name="channel_alpha_toast">已切换至 Alpha 通道</string>
+
+    <!-- 数据层与 Root 兜底提示 -->
+    <string name="err_api_unreachable">Mihomo API 未响应 (HTTP %1$d)</string>
+    <string name="err_status_failed">状态读取失败</string>
+    <string name="err_settings_failed">配置读取失败</string>
+    <string name="err_kernel_check_failed">版本检测失败</string>
+    <string name="err_saved_ssids_failed">读取已保存 Wi-Fi 失败</string>
+    <string name="err_save_setting_failed">保存 %1$s 失败</string>
+    <string name="err_save_subs_failed">保存订阅列表失败</string>
+    <string name="err_save_ssids_failed">保存 SSID 列表失败</string>
+    <string name="err_read_config_failed">读取配置文件失败</string>
+    <string name="err_read_logs_failed">读取日志失败</string>
+    <string name="err_read_app_filter_failed">读取应用分流列表失败</string>
+    <string name="err_save_app_filter_failed">保存 package.list.cfg 失败</string>
+    <string name="err_root_exec">无法执行 Root 命令，请检查 Magisk / KernelSU / APatch 授权</string>
+    <string name="logs_file_missing">暂无日志文件 (%1$s)</string>
+</resources>

@@ -1,0 +1,755 @@
+#!/system/bin/sh
+# Validate settings.ini
+if ! /system/bin/sh -n /data/adb/clash/settings.ini 2>"/data/adb/clash/run/settings_err.log"; then
+  echo "Err: settings.ini contains a syntax error" | tee -a "/data/adb/clash/run/settings_err.log"
+  exit 1
+fi
+
+scripts_dir="${0%/*}"
+source /data/adb/clash/settings.ini
+
+PROPFILE="/data/adb/modules/clash_for_magisk/module.prop"
+SERVICE_LOCK="${clash_run}/service.lock"
+log_backup="false"
+
+acquire_lock() {
+  local attempts=0
+  mkdir -p "${clash_run}"
+  while ! mkdir "${SERVICE_LOCK}" 2>/dev/null; do
+    if [ -f "${SERVICE_LOCK}/pid" ]; then
+      local lock_pid
+      lock_pid=$(cat "${SERVICE_LOCK}/pid" 2>/dev/null)
+      if [ -n "${lock_pid}" ] && ! kill -0 "${lock_pid}" 2>/dev/null; then
+        rm -rf "${SERVICE_LOCK}"
+        continue
+      fi
+    fi
+    attempts=$((attempts + 1))
+    if [ "${attempts}" -ge 50 ]; then
+      log Warning "Timed out waiting for service lock, reclaiming stale lock."
+      rm -rf "${SERVICE_LOCK}"
+      mkdir "${SERVICE_LOCK}" 2>/dev/null || return 1
+      break
+    fi
+    sleep 0.2
+  done
+  echo "$$" > "${SERVICE_LOCK}/pid"
+  trap 'rm -rf "${SERVICE_LOCK}"' EXIT INT TERM
+}
+
+release_lock() {
+  rm -rf "${SERVICE_LOCK}"
+  trap - EXIT INT TERM
+}
+
+check_logs() {
+  ts=$(date '+%Y-%m-%d_%H-%M-%S')
+  log Info "Cleaning and backing up logs"
+
+  if [ "${log_backup}" = "true" ]; then
+    log_file="${clash_run}/${bin_name}.log"
+    if [ -f "${log_file}" ]; then
+      mv "${log_file}" "${clash_run}/${bin_name}_${ts}.log.bak"
+      log Info "Backup: ${bin_name}.log → ${bin_name}_${ts}.log.bak"
+    fi
+  fi
+
+  # Remove specific unnecessary files
+  find "${clash_run}" -maxdepth 1 -type f \( -name "root" -o -name "*.list" -o -name "*.inotify.log" \) -exec rm -f {} +
+
+  # Remove old logs (>1 day)
+  find "${clash_run}" -maxdepth 1 -type f \( -name "*.log" -o -name "*.bak" \) -mtime +1 -exec rm -f {} +
+}
+
+bin_alive() {
+  local PID
+  PID=$(<"${clash_pid}" 2>/dev/null)
+  if [ -z "$PID" ] || ! kill -0 "$PID" >/dev/null 2>&1; then
+    log Error "$(<"${clash_run}/${bin_name}.log" 2>/dev/null)"
+    log Error "${bin_name} service is not running."
+    log Error "please check ${bin_name}.log for more information."
+    log Error "killing stale pid ${PID}"
+    killall -15 "${bin_name}" >/dev/null 2>&1 || busybox pkill -15 "${bin_name}" >/dev/null 2>&1
+    "${scripts_dir}/clash.iptables" disable >/dev/null 2>&1
+    [ -f "${clash_pid}" ] && rm -f "${clash_pid}"
+    exit 1
+  else
+    return 0
+  fi
+}
+
+run_crontab_tasks() {
+  pkill -f "busybox crond" >/dev/null 2>&1
+  busybox crontab -c "${clash_run}" -r >/dev/null 2>&1
+  echo "# cron tasks for root" > "${clash_run}/root"
+
+  if [ "${run_crontab}" = "true" ]; then
+    log Debug "crond enable"
+    if [ "${update_subscription}" = "true" ] || [ "${update_geo}" = "true" ]; then
+      if [ -n "${interva_update}" ]; then
+        log Debug "Crontab interval: ${interva_update}."
+        echo "${interva_update} ${scripts_dir}/clash.tool geosub" >> "${clash_run}/root"
+        log Info "${bin_name} geox updates: ${update_geo}."
+        log Info "${bin_name} subscription update: ${update_subscription}."
+      else
+        log Debug "Crontab interval is empty, skipping Geox & Subscription schedule setup."
+      fi
+    fi
+    cat "${clash_dir}/crontab.cfg" >> "${clash_run}/root"
+    chmod 0644 "${clash_run}/root"
+    nohup busybox crond -c "${clash_run}" >/dev/null 2>&1 &
+  else
+    log Info "crond disable"
+  fi
+}
+
+set_ownership() {
+  chown -R "${clash_user_group}" "${clash_dir}"
+  if [ -d "${clash_dir}/mihomo" ]; then
+    find "${clash_dir}/mihomo" -type d -exec chmod 0755 {} +
+    find "${clash_dir}/mihomo" -type f -exec chmod 0644 {} +
+  fi
+
+  chown "${clash_user_group}" "${bin_path}"
+  chmod 6755 "${bin_path}"
+
+  [ -f "${bin_dir}/yq" ] && chmod 0700 "${bin_dir}/yq"
+  [ -f "${bin_dir}/curl" ] && chmod 0700 "${bin_dir}/curl"
+}
+
+check_permission() {
+  if [[ "${clash_user_group}" == @(root:net_admin|0:3005) && -f "${bin_path}" ]]; then
+    set_ownership
+    log Info "Using kernel in ${bin_path}."
+  else
+    if [[ "${clash_user_group}" != @(root:net_admin|0:3005) ]]; then
+      log Error "does not support user_group [ ${clash_user_group} ]"
+      sed -i "s/clash_user_group=.*/clash_user_group=\"root:net_admin\"/g" "${settings}"
+      log Debug "automatically changed to [ root:net_admin ], restart service"
+      exit 1
+    fi
+    log Error "Kernel [ ${bin_name} ] is missing."
+    log Error "Please download the [ ${bin_name} ] kernel and place it in ${bin_dir}/."
+    log Debug "exec 'su -c /data/adb/clash/scripts/clash.tool upkernel' in terminal"
+    exit 1
+  fi
+}
+
+check_bin() {
+  if [ ! -x "${bin_path}" ]; then
+    log Error "${bin_path} is not executable."
+    exit 1
+  fi
+
+  local version_output
+  version_output=$("${bin_path}" -v 2>/dev/null) || {
+    log Error "${bin_name} version information not available."
+    exit 1
+  }
+
+  log Info "${version_output}"
+}
+
+prepare_mihomo() {
+  if ! [ -f "${mihomo_config}" ]; then
+    log Error "configuration file ${mihomo_config} not found"
+    exit 1
+  else
+    log Info "config ${mihomo_config}"
+  fi
+
+  # Strip Windows CRLF line endings so awk/sed/iptables never parse trailing \r
+  sed -i 's/\r$//' "${mihomo_config}"
+
+  local is_tun_mode=0
+  local force_redir_host=0
+  local tun_pkg_mode=""
+  local tun_pkg_list="[]"
+
+  if [[ "${network_mode}" == @(mixed|tun) ]]; then
+    is_tun_mode=1
+    if [[ "${proxy_mode}" = "whitelist" || "${proxy_mode}" = "white" ]]; then
+      tun_pkg_mode="include"
+    elif [[ "${proxy_mode}" = "blacklist" || "${proxy_mode}" = "black" ]]; then
+      tun_pkg_mode="exclude"
+    fi
+
+    if [ -n "${packages_list[*]}" ]; then
+      local pkg_joined pkg_clean
+      pkg_joined=$(IFS=","; echo "${packages_list[*]}" | tr ' ' ',')
+      pkg_clean=$(echo "${pkg_joined}" | sed -E 's/(^|,)[0-9]+:/\1/g' | busybox paste -sd, -)
+      [ -n "${pkg_clean}" ] && tun_pkg_list="[\"${pkg_clean//,/\",\"}\"]"
+    fi
+  fi
+
+  if [[ "${network_mode}" == @(mixed|tproxy|redirect|enhance) ]]; then
+    if [[ -n "${packages_list[*]}" || -n "${ignore_out_list[*]}" || -n "${gid_list[*]}" ]]; then
+      force_redir_host=1
+    fi
+  fi
+
+  local tmp_cfg="${mihomo_config}.prepare.$$"
+  busybox awk \
+    -v is_tun_mode="${is_tun_mode}" \
+    -v tproxy_port="${tproxy_port}" \
+    -v redir_port="${redir_port}" \
+    -v ipv6_enabled="${ipv6}" \
+    -v force_redir_host="${force_redir_host}" \
+    -v tun_pkg_mode="${tun_pkg_mode}" \
+    -v tun_pkg_list="${tun_pkg_list}" '
+    function leading_spaces(s,    m) {
+      match(s, /^[ ]*/)
+      return RLENGTH
+    }
+    NR == FNR {
+      if ($0 ~ /^[[:space:]]*#/ || $0 ~ /^[[:space:]]*$/) next
+      if ($0 ~ /^[^[:space:]][^:]*:/) {
+        key = $0
+        sub(/:.*/, "", key)
+        section = key
+        rest = $0
+        sub(/^[^:]*:[[:space:]]*/, "", rest)
+        if (key == "external-controller") has_ext_ctrl = 1
+        else if (key == "external-ui") has_ext_ui = 1
+        else if (key == "tproxy-port") has_tproxy_port = 1
+        else if (key == "redir-port") has_redir_port = 1
+        else if (key == "dns") {
+          has_dns = 1
+          if (rest ~ /^\{/) dns_is_flow = 1
+        }
+        else if (key == "tun") {
+          has_tun = 1
+          if (rest ~ /^\{/) tun_is_flow = 1
+        }
+        else if (key == "sniffer") {
+          has_sniffer = 1
+          if (rest ~ /^\{/) sniffer_is_flow = 1
+        }
+        next
+      }
+
+      ind = leading_spaces($0)
+      if (section == "dns" && !dns_is_flow) {
+        if (dns_indent == 0 && ind > 0) dns_indent = ind
+        if (ind == dns_indent) {
+          if ($0 ~ /^[ ]+enable:[[:space:]]*/) dns_has_enable = 1
+          else if ($0 ~ /^[ ]+listen:[[:space:]]*/) dns_has_listen = 1
+          else if ($0 ~ /^[ ]+enhanced-mode:[[:space:]]*/) {
+            dns_has_enhanced = 1
+            val = $0
+            sub(/^[ ]+enhanced-mode:[[:space:]]*/, "", val)
+            sub(/[[:space:]]*#.*/, "", val)
+            gsub(/["'\''[:space:]]/, "", val)
+            dns_enhanced_val = val
+          }
+          else if ($0 ~ /^[ ]+default-nameserver:[[:space:]]*/) dns_has_default_ns = 1
+          else if ($0 ~ /^[ ]+proxy-server-nameserver:[[:space:]]*/) dns_has_proxy_ns = 1
+          else if ($0 ~ /^[ ]+respect-rules:[[:space:]]*true([[:space:]]|$|#)/) dns_respect_rules = 1
+        }
+        if ($0 ~ /(https|tls|quic|h3):\/\//) dns_uses_domain_ns = 1
+      } else if (section == "tun" && !tun_is_flow) {
+        if (tun_indent == 0 && ind > 0) tun_indent = ind
+        if (ind == tun_indent) {
+          if ($0 ~ /^[ ]+enable:[[:space:]]*/) tun_has_enable = 1
+          else if ($0 ~ /^[ ]+device:[[:space:]]*/) tun_has_device = 1
+          else if ($0 ~ /^[ ]+auto-route:[[:space:]]*/) tun_has_auto_route = 1
+          else if ($0 ~ /^[ ]+auto-detect-interface:[[:space:]]*/) tun_has_auto_detect = 1
+          else if ($0 ~ /^[ ]+dns-hijack:[[:space:]]*/) tun_has_dns_hijack = 1
+          else if ($0 ~ /^[ ]+include-android-user:[[:space:]]*/) tun_has_android_user = 1
+          else if ($0 ~ /^[ ]+include-package:[[:space:]]*/) tun_has_include_pkg = 1
+          else if ($0 ~ /^[ ]+exclude-package:[[:space:]]*/) tun_has_exclude_pkg = 1
+        }
+      } else if (section == "sniffer" && !sniffer_is_flow) {
+        if (sniffer_indent == 0 && ind > 0) sniffer_indent = ind
+      }
+      next
+    }
+
+    FNR == 1 {
+      section = ""
+      skip_pkg_list_indent = -1
+      if (dns_indent == 0) dns_indent = 2
+      if (tun_indent == 0) tun_indent = 2
+      if (sniffer_indent == 0) sniffer_indent = 2
+      dns_pad = sprintf("%*s", dns_indent, "")
+      tun_pad = sprintf("%*s", tun_indent, "")
+      need_redir_host = (force_redir_host == 1 && (dns_enhanced_val == "fake-ip" || !dns_has_enhanced)) ? 1 : 0
+    }
+
+    {
+      if ($0 ~ /^[^[:space:]#][^:]*:/) {
+        skip_pkg_list_indent = -1
+        key = $0
+        sub(/:.*/, "", key)
+        section = key
+
+        if (key == "tproxy-port") {
+          print "tproxy-port: " tproxy_port
+          next
+        }
+        if (key == "redir-port") {
+          print "redir-port: " redir_port
+          next
+        }
+        if (key == "ipv6" && ipv6_enabled == "false") {
+          print "ipv6: false"
+          next
+        }
+        if (key == "dns" && !dns_is_flow) {
+          print $0
+          if (!dns_has_enable) print dns_pad "enable: true"
+          if (!dns_has_listen) print dns_pad "listen: 0.0.0.0:1053"
+          if (!dns_has_enhanced) {
+            print dns_pad "enhanced-mode: " (need_redir_host ? "redir-host" : "fake-ip")
+          }
+          if (dns_uses_domain_ns && !dns_has_default_ns) {
+            print dns_pad "default-nameserver:"
+            print dns_pad "  - 223.5.5.5"
+            print dns_pad "  - 119.29.29.29"
+          }
+          if (dns_respect_rules && !dns_has_proxy_ns) {
+            print dns_pad "proxy-server-nameserver:"
+            print dns_pad "  - 223.5.5.5"
+            print dns_pad "  - 119.29.29.29"
+          }
+          next
+        }
+        if (key == "tun" && !tun_is_flow && is_tun_mode == 1) {
+          print $0
+          if (!tun_has_enable) print tun_pad "enable: true"
+          if (!tun_has_device) print tun_pad "device: meta"
+          if (!tun_has_auto_route) print tun_pad "auto-route: true"
+          if (!tun_has_auto_detect) print tun_pad "auto-detect-interface: true"
+          if (!tun_has_dns_hijack) {
+            print tun_pad "dns-hijack:"
+            print tun_pad "  - any:53"
+            print tun_pad "  - tcp://any:53"
+          }
+          if (!tun_has_android_user) print tun_pad "include-android-user: [0, 10, 999]"
+          if (!tun_has_exclude_pkg) {
+            print tun_pad "exclude-package: " (tun_pkg_mode == "exclude" ? tun_pkg_list : "[]")
+          }
+          if (!tun_has_include_pkg) {
+            print tun_pad "include-package: " (tun_pkg_mode == "include" ? tun_pkg_list : "[]")
+          }
+          next
+        }
+        print $0
+        next
+      }
+
+      if ($0 ~ /^[[:space:]]*#/ || $0 ~ /^[[:space:]]*$/) {
+        print $0
+        next
+      }
+
+      ind = leading_spaces($0)
+
+      if (skip_pkg_list_indent >= 0) {
+        if (ind > skip_pkg_list_indent && $0 ~ /^[[:space:]]*- /) {
+          next
+        }
+        skip_pkg_list_indent = -1
+      }
+
+      if (section == "dns" && !dns_is_flow && ind == dns_indent) {
+        if ($0 ~ /^[ ]+enable:[[:space:]]*false([[:space:]]|$|#)/) {
+          sub(/false/, "true")
+        } else if ($0 ~ /^[ ]+listen:[[:space:]]*["'\'']?(0\.0\.0\.0|127\.0\.0\.1|\[::\]|):53(["'\'']|[[:space:]]|$|#)/) {
+          print dns_pad "listen: 0.0.0.0:1053"
+          next
+        } else if ($0 ~ /^[ ]+listen:[[:space:]]*["'\'']?127\.0\.0\.1:[0-9]+/) {
+          sub(/127\.0\.0\.1:/, "0.0.0.0:")
+        } else if (ipv6_enabled == "false" && $0 ~ /^[ ]+ipv6:[[:space:]]*true([[:space:]]|$|#)/) {
+          sub(/true/, "false")
+        } else if (need_redir_host && $0 ~ /^[ ]+enhanced-mode:[[:space:]]*fake-ip([[:space:]]|$|#)/) {
+          sub(/fake-ip/, "redir-host")
+        }
+        print $0
+        next
+      }
+
+      if (section == "tun" && !tun_is_flow && ind == tun_indent) {
+        if (is_tun_mode == 1) {
+          if ($0 ~ /^[ ]+enable:[[:space:]]*false([[:space:]]|$|#)/) {
+            sub(/false/, "true")
+          } else if ($0 ~ /^[ ]+auto-redirect:[[:space:]]*true([[:space:]]|$|#)/) {
+            sub(/true/, "false")
+          } else if ($0 ~ /^[ ]+auto-route:[[:space:]]*false([[:space:]]|$|#)/) {
+            sub(/false/, "true")
+          } else if ($0 ~ /^[ ]+auto-detect-interface:[[:space:]]*false([[:space:]]|$|#)/) {
+            sub(/false/, "true")
+          } else if ($0 ~ /^[ ]+exclude-package:/) {
+            print tun_pad "exclude-package: " (tun_pkg_mode == "exclude" ? tun_pkg_list : "[]")
+            skip_pkg_list_indent = ind
+            next
+          } else if ($0 ~ /^[ ]+include-package:/) {
+            print tun_pad "include-package: " (tun_pkg_mode == "include" ? tun_pkg_list : "[]")
+            skip_pkg_list_indent = ind
+            next
+          }
+        } else {
+          if ($0 ~ /^[ ]+enable:[[:space:]]*true([[:space:]]|$|#)/) {
+            sub(/true/, "false")
+          } else if ($0 ~ /^[ ]+auto-redirect:[[:space:]]*true([[:space:]]|$|#)/) {
+            sub(/true/, "false")
+          }
+        }
+        print $0
+        next
+      }
+
+      if (section == "sniffer" && !sniffer_is_flow && ind == sniffer_indent && need_redir_host) {
+        if ($0 ~ /^[ ]+enable:[[:space:]]*false([[:space:]]|$|#)/) {
+          sub(/false/, "true")
+        }
+        print $0
+        next
+      }
+
+      print $0
+    }
+
+    END {
+      if (!has_ext_ctrl) print "\nexternal-controller: 0.0.0.0:9090"
+      if (!has_ext_ui) print "\nexternal-ui: ./dashboard"
+      if (!has_tproxy_port) print "\ntproxy-port: " tproxy_port
+      if (!has_redir_port) print "\nredir-port: " redir_port
+      if (!has_dns) {
+        print ""
+        print "dns:"
+        print "  enable: true"
+        print "  ipv6: " (ipv6_enabled == "true" ? "true" : "false")
+        print "  listen: 0.0.0.0:1053"
+        print "  enhanced-mode: " (need_redir_host ? "redir-host" : "fake-ip")
+        print "  fake-ip-range: 198.18.0.1/16"
+        print "  default-nameserver:"
+        print "    - 223.5.5.5"
+        print "    - 119.29.29.29"
+        print "  nameserver:"
+        print "    - 223.5.5.5"
+        print "    - 119.29.29.29"
+      }
+      if (is_tun_mode == 1 && !has_tun) {
+        print ""
+        print "tun:"
+        print "  enable: true"
+        print "  mtu: 9000"
+        print "  device: meta"
+        print "  stack: mixed"
+        print "  dns-hijack:"
+        print "    - any:53"
+        print "    - tcp://any:53"
+        print "  auto-route: true"
+        print "  strict-route: true"
+        print "  auto-redirect: false"
+        print "  auto-detect-interface: true"
+        print "  include-android-user: [0, 10, 999]"
+        print "  exclude-package: " (tun_pkg_mode == "exclude" ? tun_pkg_list : "[]")
+        print "  include-package: " (tun_pkg_mode == "include" ? tun_pkg_list : "[]")
+      }
+    }
+  ' "${mihomo_config}" "${mihomo_config}" > "${tmp_cfg}" && mv "${tmp_cfg}" "${mihomo_config}" || {
+    rm -f "${tmp_cfg}"
+    log Error "Failed to normalize ${mihomo_config}"
+    exit 1
+  }
+
+  if [ "${force_redir_host}" -eq 1 ]; then
+    log Info "Filter rules active in ${network_mode} mode: ensured enhanced-mode redir-host."
+  fi
+}
+
+prop_description() {
+  sed -Ei "s/^description=(\[.*][[:space:]]*)?/description=[ ${current_time} | ⚠️ Your ${bin_name} configuration has an error, check the log for more details ] /g" "${PROPFILE}"
+}
+
+run_mihomo() {
+  log Info "Starting ${bin_name} service."
+  ulimit -SHn 1000000
+  prepare_mihomo
+  if "${bin_path}" -t -d "${clash_dir}/mihomo" -f "${mihomo_config}" > "${clash_run}/${bin_name}.log" 2>&1; then
+    nohup busybox setuidgid "${clash_user_group}" "${bin_path}" -d "${clash_dir}/mihomo" -f "${mihomo_config}" > "${bin_log}" 2>&1 &
+    PID=$!
+    echo -n "${PID}" > "${clash_pid}"
+    # Protect Mihomo from being killed by Android LMK while iptables rules are active
+    echo -900 > "/proc/${PID}/oom_score_adj" 2>/dev/null || true
+    sleep 1
+  else
+    prop_description
+    log Error "$(<"${clash_run}/${bin_name}.log")"
+    log Error "configuration failed. Please check the ${clash_run}/${bin_name}.log file."
+    exit 1
+  fi
+}
+
+setup_cgroup() {
+  set_cgroup_config() {
+    local cgroup_attr="$1"
+    local cgroup_value="$2"
+
+    if [ "${cgroup_value}" = "true" ]; then
+      if "${scripts_dir}/clash.tool" "${cgroup_attr}"; then
+        true
+      else
+        log Warning "failed to enable ${cgroup_attr} for ${bin_name}."
+        log Warning "cgroups ${cgroup_attr} is turned off"
+        sed -i -E "/cgroup_${cgroup_attr}/ s/(true)/false/" "${settings}"
+      fi
+    fi
+  }
+  set_cgroup_config "memcg" "${cgroup_memcg}"
+  set_cgroup_config "cpuset" "${cgroup_cpuset}"
+  set_cgroup_config "blkio" "${cgroup_blkio}"
+}
+
+bin_status() {
+  local PID
+  PID=$(busybox pidof "${bin_name}" | busybox awk '{print $1}')
+
+  if [ -z "$PID" ]; then
+    log Error "${bin_name} is not running."
+    return 1
+  fi
+
+  stack=$(busybox awk '!/^ *#/ && /stack: / { print $2; found=1; exit }' "${mihomo_config}")
+  TOAST=1 log Info "${bin_name} service is running."
+
+  log Info "proxy: ${proxy_mode} + network: ${network_mode}$(if [[ "${network_mode}" == @(mixed|tun) ]]; then echo " + stack: ${stack}"; fi)"
+
+  rss=$(grep VmRSS "/proc/${PID}/status" | busybox awk '{ print $2 }')
+  [ "${rss}" -ge 1024 ] && bin_rss="$(expr "${rss}" / 1024) MB" || bin_rss="${rss} KB"
+  swap=$(grep VmSwap "/proc/${PID}/status" | busybox awk '{ print $2 }')
+  [ "${swap}" -ge 1024 ] && bin_swap="$(expr "${swap}" / 1024) MB" || bin_swap="${swap} KB"
+
+  state=$(grep State "/proc/${PID}/status" | busybox awk '{ print $2" "$3 }')
+  user_group=$(stat -c %U:%G "/proc/${PID}")
+
+  log Info "${bin_name} has started with the '${user_group}' user group."
+  log Info "${bin_name} status: ${state} (PID: ${PID})"
+  log Info "${bin_name} memory usage: ${bin_rss}, swap: ${bin_swap}"
+
+  cpu=$(ps -p "${PID}" -o %cpu | busybox awk 'NR==2{print $1}' 2>/dev/null)
+  cpus_allowed=$(grep Cpus_allowed_list "/proc/${PID}/status" | busybox awk '{ print $2" "$3 }')
+  core=$(busybox awk '{print $39}' "/proc/${PID}/stat" 2>/dev/null)
+
+  if [ -n "${cpu}" ]; then
+    log Info "${bin_name} CPU usage: ${cpu}%"
+  else
+    log Info "${bin_name} CPU usage: not available"
+  fi
+  if [ -n "${cpus_allowed}" ]; then
+    log Info "${bin_name} list of allowed CPUs : ${cpus_allowed}"
+    log Info "${bin_name} process ${PID} last ran on CPU core: ${core}"
+  else
+    log Info "${bin_name} CPU affinity: not available"
+  fi
+
+  temperature_celsius=$(($(cat /sys/class/power_supply/battery/temp) / 10))
+  log Info "battery temperature: ${temperature_celsius}°C"
+
+  running_time=$(busybox ps -o pid,etime | busybox awk -v pid="${PID}" '$1 == pid {print $2; exit}')
+  if [ -n "${running_time}" ]; then
+    log Info "${bin_name} running time: ${running_time}"
+  else
+    log Info "${bin_name} running time: not available."
+  fi
+
+  localIP=($(ip -4 -o a | busybox awk '$2 !~ /^(lo|meta|tun|utun|wg)/ { split($4, a, "/"); print a[1] }'))
+  log Info "local IP: ${localIP[*]}"
+
+  localDNS=($(dumpsys connectivity | awk -F'[ ,]' '/DnsAddresses:/ { for (i=1; i<=NF; i++) if ($i ~ /^\/.*$/) print substr($i, 2) }' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | sort -u))
+  log Info "local DNS: ${localDNS[*]}"
+
+  if [ -n "${PID}" ]; then
+    sed -Ei "s/^description=(\[.*][[:space:]]*)?/description=[ ${current_time} | ⭕ ${bin_name} service is running!!! ] /g" "${PROPFILE}"
+    echo -n "${PID}" > "${clash_pid}"
+  fi
+}
+
+start_service() {
+  sed -Ei "s/^description=(\[.*][[:space:]]*)?/description=[ ${current_time} | ⚠️ Module is working! but no service is running ] /g" "${PROPFILE}"
+
+  echo -n "" > "${clash_log}"
+  module_version=$(busybox awk '!/^ *#/ && /version=/ { print $0 }' "${PROPFILE}" 2>/dev/null)
+
+  if [ -t 1 ]; then
+    echo -e "${yellow}$(getprop persist.sys.timezone) $(date)${normal}"
+    echo -e "${yellow}$(getprop gsm.sim.operator.alpha) $(getprop gsm.network.type)${normal}"
+    echo -e "${yellow}${module_version}($(getprop ro.product.cpu.abi))${normal}"
+    echo -e "${white}━━━━━━━━━━━━━━━━━━${normal}"
+  else
+    {
+      echo "$(getprop persist.sys.timezone) $(date)"
+      echo "$(getprop gsm.sim.operator.alpha) $(getprop gsm.network.type)"
+      echo "${module_version}($(getprop ro.product.cpu.abi))"
+      echo "━━━━━━━━━━━━━━━━━━"
+    } | tee -a "${clash_log}" >/dev/null 2>&1
+  fi
+
+  PID=$(busybox pidof "${bin_name}" | busybox awk '{print $1}')
+  if [ -n "${PID}" ]; then
+    log Debug "${bin_name}(PID: ${PID}) service is still running, auto restart."
+    stop_service
+    start_service && "${scripts_dir}/clash.iptables" renew
+    return $?
+  fi
+
+  log Info "Good day"
+
+  busybox_code=$(busybox | busybox grep -oE '[0-9.]*' | head -n 1)
+  if [ "$(echo "${busybox_code}" | busybox awk -F. '{printf "%03d%03d%03d\n", $1, $2, $3}')" -lt "$(echo "1.36.1" | busybox awk -F. '{printf "%03d%03d%03d\n", $1, $2, $3}')" ]; then
+    log Info "Current $(which busybox) v${busybox_code}"
+    log Warning "Please update your busybox to v1.36.1+"
+  else
+    log Info "Current $(which busybox) v${busybox_code}"
+  fi
+
+  check_permission
+  check_bin
+  check_logs
+
+  [ "${run_crontab}" = "true" ] && run_crontab_tasks || log Info "crontab disabled."
+
+  if [ -z "${proxy_mode}" ]; then
+    M1=$(busybox awk '!/^ *#/ && /mode:/{print $0}' "${pkg_config}")
+    [ -z "${M1}" ] && printf "\nmode:white" >> "${pkg_config}"
+    log Debug "proxy mode is empty, add mode:white in ${pkg_config}"
+  fi
+
+  run_mihomo
+  setup_cgroup
+
+  count=0
+  while [ "${count}" -le 10 ]; do
+    sleep 0.17
+    bin_alive || break
+    count=$((count + 1))
+  done
+  bin_status
+
+  true
+}
+
+stop_service() {
+  stop_cron
+  if busybox pidof "${bin_name}" >/dev/null 2>&1; then
+    busybox pkill -15 "${bin_name}" >/dev/null 2>&1 \
+      || killall -15 "${bin_name}" >/dev/null 2>&1 \
+      || kill -15 $(busybox pidof "${bin_name}") >/dev/null 2>&1
+  fi
+
+  # Wait up to 5 seconds for Mihomo to gracefully release TUN/routes/cache.db before SIGKILL
+  local waited=0
+  while [ "${waited}" -lt 25 ] && busybox pidof "${bin_name}" >/dev/null 2>&1; do
+    sleep 0.2
+    waited=$((waited + 1))
+  done
+
+  if ! busybox pidof "${bin_name}" >/dev/null 2>&1; then
+    [ -f "${clash_pid}" ] && rm -f "${clash_pid}"
+    log Warning "${bin_name} shutting down, service is stopped."
+    TOAST=1 log Warning "${bin_name} disconnected."
+    [ -t 1 ] && echo -e "${white}━━━━━━━━━━━━━━━━━━${normal}"
+  else
+    log Warning "${bin_name} did not exit cleanly after 5s; forcing shutdown."
+    force_stop
+  fi
+
+  sed -Ei "s/^description=(\[.*][[:space:]]*)?/description=[ ${current_time} | ❌ ${bin_name} shutting down, service is stopped !!! ] /g" "${PROPFILE}"
+}
+
+stop_cron() {
+  if ! busybox pkill -f "busybox crond" >/dev/null 2>&1; then
+    cronkill=$(busybox pgrep -f "crond -c ${clash_run}")
+    for cron in ${cronkill[@]}; do
+      kill -15 "${cron}" >/dev/null 2>&1
+    done
+  fi
+}
+
+force_stop() {
+  log Warning "try forcing it to shut down."
+  if busybox pkill -9 "${bin_name}" >/dev/null 2>&1; then
+    :
+  else
+    if command -v killall >/dev/null 2>&1; then
+      killall -9 "${bin_name}" >/dev/null 2>&1 || true
+    else
+      pkill -9 "${bin_name}" >/dev/null 2>&1 || true
+    fi
+  fi
+  sleep 0.5
+  if ! busybox pidof "${bin_name}" >/dev/null 2>&1; then
+    log Warning "done, YOU can sleep peacefully."
+    rm -f "${clash_pid}"
+  fi
+}
+
+if ! command -v busybox >/dev/null 2>&1; then
+  log Error "$(which busybox) command not found."
+  exit 1
+fi
+
+case "$1" in
+  start)
+    acquire_lock || exit 1
+    stop_service >/dev/null 2>&1
+    start_service
+    rc=$?
+    release_lock
+    exit "${rc}"
+    ;;
+  stop)
+    acquire_lock || exit 1
+    stop_service
+    rc=$?
+    release_lock
+    exit "${rc}"
+    ;;
+  restart)
+    acquire_lock || exit 1
+    "${scripts_dir}/clash.iptables" disable
+    stop_service
+    sleep 0.3
+    start_service && "${scripts_dir}/clash.iptables" renew
+    rc=$?
+    release_lock
+    exit "${rc}"
+    ;;
+  status)
+    if busybox pidof "${bin_name}" >/dev/null 2>&1; then
+      echo -e "${yellow}$("${bin_path}" -v)${normal}"
+      bin_status
+    else
+      log Warning "${bin_name} shutting down, service is stopped."
+    fi
+    ;;
+  cron)
+    run_crontab="true"
+    stop_cron
+    sleep 0.5
+    run_crontab_tasks
+    ;;
+  kcron)
+    stop_cron
+    ;;
+  help|-h|--help|"")
+    echo -e "${yellow}Usage${normal}: ${green}$0${normal} {${yellow}start|stop|restart|status|cron|kcron${normal}}"
+    echo
+    echo "Commands:"
+    echo -e "  ${yellow}start${normal}    - Stop (if running) then start Mihomo"
+    echo -e "  ${yellow}stop${normal}     - Stop Mihomo"
+    echo -e "  ${yellow}restart${normal}  - Restart Mihomo and refresh iptables rules"
+    echo -e "  ${yellow}status${normal}   - Show Mihomo status and version"
+    echo -e "  ${yellow}cron${normal}     - Enable and start scheduled tasks"
+    echo -e "  ${yellow}kcron${normal}    - Kill/disable scheduled tasks"
+    echo
+    echo "Example:"
+    echo "  $0 start"
+    ;;
+  *)
+    echo -e "${red}$0 $1 not found${normal}"
+    echo -e "Run '${green}$0 help${normal}' for usage."
+    ;;
+esac

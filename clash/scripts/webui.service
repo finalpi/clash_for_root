@@ -1,0 +1,364 @@
+#!/system/bin/sh
+
+control_clash_dir="${CLASH_DIR:-/data/adb/clash}"
+clash_shell="${CLASH_SHELL:-/system/bin/sh}"
+settings_path="${control_clash_dir}/settings.ini"
+control_scripts_dir="${control_clash_dir}/scripts"
+control_run_dir="${control_clash_dir}/run"
+
+fail() { echo "$1" >&2; exit 1; }
+
+[ -f "${settings_path}" ] || fail "settings.ini not found"
+"${clash_shell}" -n "${settings_path}" 2>/dev/null || fail "settings.ini contains a syntax error"
+
+load_settings() {
+  # shellcheck disable=SC1090
+  source "${settings_path}"
+}
+
+encode_value() { printf '%s' "$1" | busybox base64 | tr -d '\n'; }
+emit() { printf '%s=%s\n' "$1" "$(encode_value "$2")"; }
+decode_value() { printf '%s' "$1" | busybox base64 -d 2>/dev/null; }
+
+replace_line() {
+  key="$1"
+  value="$2"
+  temp="${control_run_dir}/settings.webui.$$"
+  line_number="$(grep -n -m 1 "^${key}=" "${settings_path}" | cut -d: -f1)"
+  if [ -n "${line_number}" ]; then
+    before_count=$((line_number - 1))
+    after_line=$((line_number + 1))
+    [ "${before_count}" -gt 0 ] && head -n "${before_count}" "${settings_path}" > "${temp}" || : > "${temp}"
+    printf '%s=%s\n' "${key}" "${value}" >> "${temp}"
+    tail -n "+${after_line}" "${settings_path}" >> "${temp}"
+  else
+    cat "${settings_path}" > "${temp}" || return 1
+    printf '%s=%s\n' "${key}" "${value}" >> "${temp}"
+  fi
+  "${clash_shell}" -n "${temp}" 2>/dev/null || { rm -f "${temp}"; return 1; }
+  cat "${temp}" > "${settings_path}"
+  rm -f "${temp}"
+}
+
+double_quote() {
+  printf '%s' "$1" | busybox sed 's/\\/\\\\/g; s/"/\\"/g; s/\$/\\$/g; s/`/\\`/g'
+}
+
+read_status() {
+  pid="$(busybox pidof "${bin_name}" 2>/dev/null | busybox awk '{print $1}')"
+  running="false"
+  uptime=""
+  version=""
+  [ -n "${pid}" ] && running="true"
+  if [ -n "${pid}" ]; then
+    uptime="$(busybox ps -o pid,etime 2>/dev/null | busybox awk -v pid="${pid}" '$1 == pid {print $2; exit}')"
+    version="$("${bin_path}" -v 2>/dev/null | head -n 1)"
+  fi
+
+  config_path="${mihomo_config}"
+  panel_url=""
+  if [ -f "${mihomo_config}" ]; then
+    controller="$(busybox awk '/^[[:space:]]*external-controller:/ {sub(/^[^:]*:[[:space:]]*/, ""); gsub(/"/, ""); print; exit}' "${mihomo_config}" | tr -d "'")"
+    port="${controller##*:}"
+    case "${port}" in ''|*[!0-9]*) ;; *) panel_url="http://127.0.0.1:${port}/ui/" ;; esac
+  fi
+
+  emit running "${running}"
+  emit pid "${pid}"
+  emit uptime "${uptime}"
+  emit core "${bin_name}"
+  emit mode "${network_mode}"
+  emit version "${version}"
+  emit config_path "${config_path}"
+  emit panel_url "${panel_url}"
+}
+
+read_settings() {
+  emit network_mode "${network_mode}"
+  emit ipv6 "${ipv6}"
+  emit renew "${renew}"
+  emit update_subscription "${update_subscription}"
+  emit run_crontab "${run_crontab}"
+  emit custom_rules_subs "${custom_rules_subs}"
+  emit enable_network_service_control "${enable_network_service_control}"
+  emit use_module_on_wifi_disconnect "${use_module_on_wifi_disconnect}"
+  emit use_module_on_wifi "${use_module_on_wifi}"
+  emit use_ssid_matching "${use_ssid_matching}"
+  emit use_wifi_list_mode "${use_wifi_list_mode}"
+  emit use_ghproxy "${use_ghproxy:-false}"
+  emit mihomo_stable "${mihomo_stable:-enable}"
+  urls=""
+  for url in "${subscription_url_mihomo[@]}"; do
+    [ -n "${urls}" ] && urls="${urls}
+"
+    urls="${urls}${url}"
+  done
+  emit subscription_urls "${urls}"
+  ssids=""
+  for ssid in "${wifi_ssids_list[@]}"; do
+    [ -n "${ssids}" ] && ssids="${ssids}
+"
+    ssids="${ssids}${ssid}"
+  done
+  emit wifi_ssids "${ssids}"
+}
+
+read_traffic() {
+  iface="$(ip route get 1.1.1.1 2>/dev/null | busybox awk '{for (i = 1; i <= NF; i++) if ($i == "dev") {print $(i + 1); exit}}')"
+  if [ -z "${iface}" ] || [ ! -r "/sys/class/net/${iface}/statistics/rx_bytes" ]; then
+    iface="$(busybox awk '$2 == "00000000" {print $1; exit}' /proc/net/route 2>/dev/null)"
+  fi
+
+  if [ -n "${iface}" ] && [ -r "/sys/class/net/${iface}/statistics/rx_bytes" ]; then
+    rx_bytes="$(cat "/sys/class/net/${iface}/statistics/rx_bytes" 2>/dev/null)"
+    tx_bytes="$(cat "/sys/class/net/${iface}/statistics/tx_bytes" 2>/dev/null)"
+  else
+    iface="all"
+    rx_bytes="$(busybox awk -F'[: ]+' 'NR > 2 && $2 != "lo" {sum += $3} END {printf "%.0f", sum}' /proc/net/dev 2>/dev/null)"
+    tx_bytes="$(busybox awk -F'[: ]+' 'NR > 2 && $2 != "lo" {sum += $11} END {printf "%.0f", sum}' /proc/net/dev 2>/dev/null)"
+  fi
+
+  emit interface "${iface}"
+  emit rx_bytes "${rx_bytes:-0}"
+  emit tx_bytes "${tx_bytes:-0}"
+}
+
+probe_latency() {
+  name="$1"
+  url="$2"
+  output_file="$3"
+  curl_bin="$(command -v curl 2>/dev/null)"
+  [ -x "${curl_bin}" ] || curl_bin="${control_clash_dir}/bin/curl"
+  if [ ! -x "${curl_bin}" ]; then
+    printf '%s' "unavailable" > "${output_file}"
+    return 0
+  fi
+
+  seconds="$("${curl_bin}" -I -o /dev/null -sS -L --insecure --connect-timeout 4 --max-time 8 -w '%{time_starttransfer}' "${url}" 2>/dev/null)"
+  case "${seconds}" in
+    ''|*[!0-9.]*) printf '%s' "timeout" > "${output_file}" ;;
+    *) busybox awk -v seconds="${seconds}" 'BEGIN {printf "%d", (seconds * 1000) + 0.5}' > "${output_file}" ;;
+  esac
+}
+
+read_latency() {
+  latency_dir="${control_run_dir}/webui.latency.$$"
+  mkdir -p "${latency_dir}" || fail "failed to create latency workspace"
+  probe_latency baidu "https://www.baidu.com/" "${latency_dir}/baidu" &
+  probe_latency google "https://www.google.com/generate_204" "${latency_dir}/google" &
+  probe_latency youtube "https://www.youtube.com/" "${latency_dir}/youtube" &
+  wait
+  emit baidu "$(cat "${latency_dir}/baidu" 2>/dev/null || echo timeout)"
+  emit google "$(cat "${latency_dir}/google" 2>/dev/null || echo timeout)"
+  emit youtube "$(cat "${latency_dir}/youtube" 2>/dev/null || echo timeout)"
+  rm -rf "${latency_dir}"
+}
+
+read_kernel_info() {
+  load_settings
+  mihomo_bin="${control_clash_dir}/bin/mihomo"
+  ghproxy_url="https://ghfast.top"
+  stable_mode="${mihomo_stable:-enable}"
+  mirror_on="${use_ghproxy:-false}"
+
+  current_version=""
+  if [ -x "${mihomo_bin}" ]; then
+    current_version="$("${mihomo_bin}" -v 2>/dev/null | busybox grep -oE '(v[0-9]+\.[0-9]+\.[0-9]+|alpha-[0-9a-z]+)' | head -n 1)"
+  fi
+
+  curl_bin="$(command -v curl 2>/dev/null)"
+  [ -x "${curl_bin}" ] || curl_bin="${control_clash_dir}/bin/curl"
+
+  latest_version=""
+  if [ -n "${MIHOMO_RELEASE_JSON:-}" ]; then
+    latest_version="$(echo "${MIHOMO_RELEASE_JSON}" | busybox sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+  elif [ "${stable_mode}" = "disable" ]; then
+    assets_url="https://github.com/MetaCubeX/mihomo/releases/expanded_assets/Prerelease-Alpha"
+    [ "${mirror_on}" = "true" ] && assets_url="${ghproxy_url}/${assets_url}"
+    if [ -x "${curl_bin}" ]; then
+      latest_version="$("${curl_bin}" -sSL --insecure --connect-timeout 5 --max-time 15 "${assets_url}" 2>/dev/null | busybox grep -oE 'alpha-[0-9a-z]+' | head -n 1)"
+    else
+      latest_version="$(busybox wget --no-check-certificate -qO- "${assets_url}" 2>/dev/null | busybox grep -oE 'alpha-[0-9a-z]+' | head -n 1)"
+    fi
+  else
+    if [ -x "${curl_bin}" ]; then
+      latest_url="$("${curl_bin}" -sSIL --insecure --connect-timeout 5 --max-time 15 -o /dev/null -w '%{url_effective}' 'https://github.com/MetaCubeX/mihomo/releases/latest' 2>/dev/null)"
+      latest_version="${latest_url##*/}"
+      case "${latest_version}" in v[0-9]*.[0-9]*.[0-9]*) ;; *) latest_version="" ;; esac
+      if [ -z "${latest_version}" ] && [ "${mirror_on}" = "true" ]; then
+        latest_version="$("${curl_bin}" -sSL --insecure --connect-timeout 5 --max-time 15 "${ghproxy_url}/https://github.com/MetaCubeX/mihomo/releases/latest" 2>/dev/null | busybox grep -oE 'releases/tag/v[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 | sed 's|releases/tag/||')"
+      fi
+    else
+      latest_version="$(busybox wget --no-check-certificate -qO- 'https://api.github.com/repos/MetaCubeX/mihomo/releases/latest' 2>/dev/null | head -c 4096 | busybox sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\(v[0-9.]*\)".*/\1/p' | head -n 1)"
+    fi
+  fi
+  case "${latest_version}" in v[0-9]*.[0-9]*.[0-9]*|alpha-*) ;; *) latest_version="" ;; esac
+
+  update_available="unknown"
+  if [ -n "${current_version}" ] && [ -n "${latest_version}" ]; then
+    [ "${current_version}" = "${latest_version}" ] && update_available="false" || update_available="true"
+  fi
+  emit current "${current_version:-not-installed}"
+  emit latest "${latest_version:-unavailable}"
+  emit update_available "${update_available}"
+  emit channel "$([ "${stable_mode}" = "disable" ] && echo alpha || echo stable)"
+}
+
+set_value() {
+  key="$1"
+  decoded="$(decode_value "$2")" || fail "invalid value encoding"
+  case "${key}" in
+    network_mode) case "${decoded}" in tproxy|redirect|mixed|enhance|tun) ;; *) fail "unsupported network mode" ;; esac ;;
+    ipv6|renew|update_subscription|run_crontab|custom_rules_subs|enable_network_service_control|use_module_on_wifi_disconnect|use_module_on_wifi|use_ssid_matching|use_ghproxy) case "${decoded}" in true|false) ;; *) fail "boolean value required" ;; esac ;;
+    mihomo_stable) case "${decoded}" in enable|disable) ;; *) fail "unsupported mihomo channel value" ;; esac ;;
+    use_wifi_list_mode) case "${decoded}" in blacklist|whitelist) ;; *) fail "unsupported SSID list mode" ;; esac ;;
+    *) fail "setting is not editable" ;;
+  esac
+  replace_line "${key}" "\"${decoded}\"" || fail "failed to update settings.ini"
+  echo "Saved ${key}"
+}
+
+set_subscriptions() {
+  encoded_list="$1"
+  output="("
+  saved_urls=""
+  old_ifs="${IFS}"
+  IFS=','
+  for encoded in ${encoded_list}; do
+    [ -z "${encoded}" ] && continue
+    url="$(decode_value "${encoded}")" || fail "invalid subscription encoding"
+    case "${url}" in http://*|https://*) ;; *) fail "subscription URL must use http or https" ;; esac
+    case "${url}" in *$'\n'*|*$'\r'*) fail "subscription URL contains a line break" ;; esac
+    [ -n "${saved_urls}" ] && saved_urls="${saved_urls}
+"
+    saved_urls="${saved_urls}${url}"
+    escaped="$(double_quote "${url}")"
+    output="${output}\"${escaped}\" "
+  done
+  IFS="${old_ifs}"
+  output="${output% })"
+  [ "${output}" = "(" ] && output="()"
+  replace_line "subscription_url_mihomo" "${output}" || fail "failed to update subscriptions"
+  emit subscription_urls "${saved_urls}"
+}
+
+set_ssids() {
+  encoded_list="$1"
+  output="("
+  saved_ssids=""
+  old_ifs="${IFS}"
+  IFS=','
+  for encoded in ${encoded_list}; do
+    [ -z "${encoded}" ] && continue
+    ssid="$(decode_value "${encoded}")" || fail "invalid SSID encoding"
+    case "${ssid}" in *$'\n'*|*$'\r'*) fail "SSID contains a line break" ;; esac
+    [ -n "${saved_ssids}" ] && saved_ssids="${saved_ssids}
+"
+    saved_ssids="${saved_ssids}${ssid}"
+    escaped="$(double_quote "${ssid}")"
+    output="${output}\"${escaped}\" "
+  done
+  IFS="${old_ifs}"
+  output="${output% })"
+  [ "${output}" = "(" ] && output="()"
+  replace_line "wifi_ssids_list" "${output}" || fail "failed to update SSID list"
+  emit wifi_ssids "${saved_ssids}"
+}
+
+read_saved_ssids() {
+  if [ -n "${SAVED_WIFI_OUTPUT:-}" ]; then
+    networks="${SAVED_WIFI_OUTPUT}"
+  else
+    networks="$(cmd wifi list-networks 2>/dev/null)"
+  fi
+  [ -n "${networks}" ] || fail "unable to read saved Wi-Fi networks"
+  saved="$(printf '%s\n' "${networks}" | busybox awk '
+    NR == 1 || /^No networks$/ || /^[[:space:]]*$/ { next }
+    {
+      line = $0
+      sub(/^[[:space:]]*[0-9]+[[:space:]]+/, "", line)
+      sub(/[[:space:]]+[^[:space:]]+[[:space:]]*$/, "", line)
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", line)
+      gsub(/^"|"$/, "", line)
+      if (line != "") print line
+    }
+  ' | busybox awk '!seen[$0]++')"
+  emit saved_ssids "${saved}"
+}
+
+update_mihomo_subscription() {
+  echo "[1/4] Reading Mihomo subscription settings..."
+  load_settings
+  [ "${#subscription_url_mihomo[@]}" -eq 1 ] || fail "Full configuration update requires exactly one Mihomo subscription URL"
+  url="${subscription_url_mihomo[0]}"
+  case "${url}" in https://*|http://*) ;; *) fail "Invalid subscription URL" ;; esac
+  curl_bin="$(command -v curl 2>/dev/null)"
+  [ -x "${curl_bin}" ] || curl_bin="${control_clash_dir}/bin/curl"
+  [ -x "${curl_bin}" ] || fail "curl is required to download subscriptions"
+  [ -x "${bin_path}" ] || fail "Mihomo binary is missing"
+  lock="${control_run_dir}/subscription-update.lock"
+  mkdir "${lock}" 2>/dev/null || fail "Another subscription update is already running"
+  candidate="${mihomo_config}.webui-download.$$"
+  trap 'rm -f "${candidate}"; rmdir "${lock}" 2>/dev/null' EXIT
+  echo "[2/4] Downloading configuration (maximum 45 seconds)..."
+  "${curl_bin}" --fail --silent --show-error --location --connect-timeout 8 --max-time 45 --user-agent clash_for_magisk --output "${candidate}" "${url}" 2>/dev/null || fail "Subscription download failed (HTTP, TLS or network timeout); existing configuration retained"
+  [ -s "${candidate}" ] || fail "Downloaded configuration is empty"
+  busybox sed -i 's/\r$//' "${candidate}" 2>/dev/null || sed -i 's/\r$//' "${candidate}"
+  echo "[3/4] Validating downloaded configuration..."
+  "${bin_path}" -t -d "${control_clash_dir}/mihomo" -f "${candidate}" > "${lock}/validation.log" 2>&1 || {
+    rm -f "${lock}/validation.log"
+    fail "Mihomo rejected the downloaded configuration; existing configuration retained"
+  }
+  rm -f "${lock}/validation.log"
+  old_fake_ip=""
+  new_fake_ip=""
+  if [ -f "${mihomo_config}" ]; then
+    old_fake_ip="$(busybox awk '!/^ *#/ && /fake-ip-range:/ { print $2; exit }' "${mihomo_config}" 2>/dev/null)"
+    cp -p "${mihomo_config}" "${mihomo_config}.webui-backup" || fail "Unable to back up existing configuration"
+  fi
+  new_fake_ip="$(busybox awk '!/^ *#/ && /fake-ip-range:/ { print $2; exit }' "${candidate}" 2>/dev/null)"
+  mv "${candidate}" "${mihomo_config}" || fail "Unable to install downloaded configuration"
+  if [ -n "${old_fake_ip}" ] && [ -n "${new_fake_ip}" ] && [ "${old_fake_ip}" != "${new_fake_ip}" ]; then
+    rm -f "${control_clash_dir}/mihomo/cache.db"
+  fi
+  echo "[4/4] Restarting Mihomo..."
+  if ! "${control_scripts_dir}/clash.service" restart || ! busybox pidof "${bin_name}" >/dev/null; then
+    echo "Restart failed; restoring the previous configuration..."
+    [ -f "${mihomo_config}.webui-backup" ] && cp -p "${mihomo_config}.webui-backup" "${mihomo_config}"
+    "${control_scripts_dir}/clash.service" restart
+    fail "Failed to start with new subscription; previous configuration restored"
+  fi
+  echo "Subscription configuration downloaded and service restarted successfully."
+}
+
+run_service_action() {
+  case "$1" in
+    start) "${control_scripts_dir}/clash.service" start && "${control_scripts_dir}/clash.iptables" enable ;;
+    stop) "${control_scripts_dir}/clash.iptables" disable; "${control_scripts_dir}/clash.service" stop ;;
+    restart) "${control_scripts_dir}/clash.service" restart ;;
+    subscription) update_mihomo_subscription ;;
+    update-kernel) "${control_scripts_dir}/clash.tool" upkernel ;;
+    *) fail "unsupported action" ;;
+  esac
+}
+
+read_config() {
+  [ -f "${mihomo_config}" ] || fail "configuration file not found"
+  cat "${mihomo_config}"
+}
+
+case "$1" in
+  status) load_settings; read_status ;;
+  settings) load_settings; read_settings ;;
+  traffic) read_traffic ;;
+  latency) read_latency ;;
+  kernel-info) read_kernel_info ;;
+  set) set_value "$2" "$3" ;;
+  set-subscriptions) set_subscriptions "$2" ;;
+  set-ssids) set_ssids "$2" ;;
+  saved-ssids) read_saved_ssids ;;
+  start|stop|restart|subscription|update-kernel) run_service_action "$1" ;;
+  config) load_settings; read_config ;;
+  logs) load_settings; [ -f "${clash_log}" ] && tail -n 240 "${clash_log}" || echo "No runtime log found." ;;
+  *) fail "Usage: $0 {status|settings|traffic|latency|kernel-info|saved-ssids|set|set-subscriptions|set-ssids|start|stop|restart|subscription|update-kernel|config|logs}" ;;
+esac

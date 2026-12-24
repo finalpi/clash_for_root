@@ -12,12 +12,12 @@ const context = {
   } } },
   requestAnimationFrame(callback) { setTimeout(() => { painted = true; callback(); }, 0); },
   setTimeout, Date, Math, Error, Number, JSON,
-  CONTROL: '/data/adb/box/scripts/webui.service',
+  CONTROL: '/data/adb/clash/scripts/webui.service',
 };
 vm.createContext(context);
 vm.runInContext(`${bridge}\nthis.call = exec; this.stream = spawn;`, context);
 (async () => {
-  const promise = context.call('/data/adb/box/scripts/webui.service set ipv6 dHJ1ZQ==');
+  const promise = context.call('/data/adb/clash/scripts/webui.service set ipv6 dHJ1ZQ==');
   assert.equal(pending, undefined, 'native execution must not block initial click');
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.deepEqual(pending.args, ['set', 'ipv6', 'dHJ1ZQ==']);

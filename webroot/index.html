@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="color-scheme" content="dark light">
   <meta name="theme-color" content="#071713">
-  <title>Box Control</title>
+  <title>Clash for Magisk</title>
   <link rel="stylesheet" href="./styles.css?v=1.11.7">
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
-      <div><p class="eyebrow">BOX FOR ROOT</p><h1>Box Control</h1></div>
+      <div><p class="eyebrow">CLASH FOR MAGISK</p><h1>Mihomo Control</h1></div>
       <button class="icon-button" id="refreshButton" type="button" aria-label="刷新状态">刷新</button>
     </header>
 
@@ -24,7 +24,7 @@
             <div><p class="status-label" id="statusLabel">正在读取状态</p><p class="status-detail" id="statusDetail">请稍候…</p></div>
           </div>
           <div class="status-grid">
-            <div><span>核心</span><strong id="coreValue">—</strong></div>
+            <div><span>核心</span><strong id="coreValue">mihomo</strong></div>
             <div><span>模式</span><strong id="modeValue">—</strong></div>
             <div><span>PID</span><strong id="pidValue">—</strong></div>
             <div><span>运行时间</span><strong id="uptimeValue">—</strong></div>
@@ -97,10 +97,6 @@
         <div class="page-title"><p class="eyebrow">QUICK SETTINGS</p><h2 id="settingsTitle">快捷配置</h2><p>常用参数集中在这里，保存后可直接重启服务应用。</p></div>
         <form id="settingsForm">
           <section class="form-card">
-            <label for="coreSelect">运行核心</label>
-            <select id="coreSelect" name="bin_name">
-              <option value="clash">Clash / Mihomo</option><option value="sing-box">sing-box</option><option value="xray">Xray</option><option value="v2fly">V2Fly</option><option value="hysteria">Hysteria</option>
-            </select>
             <label for="networkModeSelect">网络模式</label>
             <select id="networkModeSelect" name="network_mode">
               <option value="tproxy">TProxy</option><option value="redirect">Redirect</option><option value="mixed">Mixed</option><option value="enhance">Enhance</option><option value="tun">TUN</option>
@@ -115,11 +111,11 @@
           </section>
           <section class="form-card">
             <div class="field-heading">
-              <label for="subscriptionUrls">Clash/Mihomo 订阅地址</label>
+              <label for="subscriptionUrls">Mihomo 订阅地址</label>
               <div class="inline-actions"><button class="text-button" id="reloadSubscriptionsButton" type="button">重新读取</button><button class="text-button" id="saveSubscriptionsButton" type="button">保存订阅</button></div>
             </div>
             <textarea id="subscriptionUrls" rows="6" placeholder="每行一个 http:// 或 https:// 地址" autocomplete="off" spellcheck="false"></textarea>
-            <p class="field-help" id="subscriptionSource">读取自 <code>/data/adb/box/settings.ini</code>，页面不会向外发送。</p>
+            <p class="field-help" id="subscriptionSource">读取自 <code>/data/adb/clash/settings.ini</code>，页面不会向外发送。</p>
           </section>
           <section class="form-card">
             <div class="field-heading"><label for="ssidListMode">SSID 排除列表</label><span class="field-badge">模块级</span></div>

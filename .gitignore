@@ -1,0 +1,11 @@
+# Local Android build & artifacts
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+android/*.jks
+android/*.keystore
+apk/
+*.apk
+*.zip
+*.sha256

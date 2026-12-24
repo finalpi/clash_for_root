@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (for example: v1.11.0)"
+        description: "Release tag (for example: v1.11.7)"
         required: true
         type: string
 
@@ -41,32 +41,73 @@ jobs:
           }
           echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
 
+      - name: Run script & WebUI tests
+        shell: bash
+        run: |
+          bash tests/prepare-mihomo-test.sh
+          bash tests/webui-service-test.sh
+          node tests/webui-bridge-test.cjs
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Build companion Android APK
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [[ -n "${KEYSTORE_BASE64}" ]]; then
+            echo "${KEYSTORE_BASE64}" | base64 -d > "${RUNNER_TEMP}/release.keystore"
+            export KEYSTORE_PATH="${RUNNER_TEMP}/release.keystore"
+          fi
+          cd android
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --no-daemon
+          cd ..
+          mkdir -p apk
+          cp -f android/app/build/outputs/apk/release/app-release.apk apk/clash_for_magisk.apk
+
       - name: Build flashable module
         shell: bash
+        env:
+          SKIP_APK_BUILD: "1"
         run: |
           chmod +x build.sh
           ./build.sh
-          ASSET="box_for_root-${{ steps.version.outputs.version }}.zip"
+          ASSET="clash_for_magisk-${{ steps.version.outputs.version }}.zip"
           test -f "${ASSET}"
           unzip -t "${ASSET}"
+          unzip -l "${ASSET}" | grep -q 'apk/clash_for_magisk.apk'
+          APK_SHA="$(sha256sum apk/clash_for_magisk.apk | awk '{print $1}')"
+          ZIP_APK_SHA="$(unzip -p "${ASSET}" apk/clash_for_magisk.apk | sha256sum | awk '{print $1}')"
+          [[ "${APK_SHA}" == "${ZIP_APK_SHA}" ]]
+          cp -f apk/clash_for_magisk.apk "clash_for_magisk-${{ steps.version.outputs.version }}.apk"
           sha256sum "${ASSET}" > "${ASSET}.sha256"
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: box_for_root-${{ steps.version.outputs.version }}
+          name: clash_for_magisk-${{ steps.version.outputs.version }}
           path: |
-            box_for_root-${{ steps.version.outputs.version }}.zip
-            box_for_root-${{ steps.version.outputs.version }}.zip.sha256
+            clash_for_magisk-${{ steps.version.outputs.version }}.zip
+            clash_for_magisk-${{ steps.version.outputs.version }}.zip.sha256
+            clash_for_magisk-${{ steps.version.outputs.version }}.apk
           if-no-files-found: error
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.version }}
-          name: Box for Root ${{ steps.version.outputs.version }}
+          name: Clash for Magisk ${{ steps.version.outputs.version }}
           generate_release_notes: true
           body_path: CHANGELOG.md
           files: |
-            box_for_root-${{ steps.version.outputs.version }}.zip
-            box_for_root-${{ steps.version.outputs.version }}.zip.sha256
+            clash_for_magisk-${{ steps.version.outputs.version }}.zip
+            clash_for_magisk-${{ steps.version.outputs.version }}.zip.sha256
+            clash_for_magisk-${{ steps.version.outputs.version }}.apk

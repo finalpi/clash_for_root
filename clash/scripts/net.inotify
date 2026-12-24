@@ -1,0 +1,65 @@
+#!/system/bin/sh
+
+events=$1
+
+[ "$events" = "w" ] && [ -f "/data/adb/clash/run/mihomo.pid" ] || exit 0
+
+export PATH="/data/adb/magisk:/data/adb/ksu/bin:/data/adb/ap/bin:$PATH:/system/bin"
+
+buildVersion=$(getprop ro.build.version.release)
+minBuildVersion="11"
+IPV="iptables"
+IP6V="ip6tables"
+buildVersionMajor=${buildVersion%%.*}
+if [ -n "${buildVersionMajor}" ] && [ "${buildVersionMajor}" -ge "${minBuildVersion}" ] 2>/dev/null; then
+  IPV="iptables -w 100"
+  IP6V="ip6tables -w 100"
+fi
+
+iptables="${IPV}"
+ip6tables="${IP6V}"
+logs="/data/adb/clash/run"
+
+rules_add() {
+  date > "${logs}/net.log"
+
+  has_mangle_v4=0
+  has_nat_v4=0
+  if ${iptables} -t mangle -L LOCAL_IP_V4 >/dev/null 2>&1; then
+    ${iptables} -t mangle -F LOCAL_IP_V4 >/dev/null 2>&1
+    has_mangle_v4=1
+  fi
+  if ${iptables} -t nat -L LOCAL_IP_V4 >/dev/null 2>&1; then
+    ${iptables} -t nat -F LOCAL_IP_V4 >/dev/null 2>&1
+    has_nat_v4=1
+  fi
+
+  if [ "${has_mangle_v4}" -eq 1 ] || [ "${has_nat_v4}" -eq 1 ]; then
+    # Exclude loopback, TUN interfaces and fake-ip (198.18.0.0/15) so fake-ip traffic is never bypassed
+    ip -4 -o a 2>/dev/null | busybox awk '$2 !~ /^(lo|meta|tun|utun|wg)/ {print $4}' | grep -vE "^(127\.|198\.1[89]\.)" | while read -r local_ipv4; do
+      rv1=1
+      rv2=1
+      if [ "${has_mangle_v4}" -eq 1 ]; then
+        ${iptables} -t mangle -A LOCAL_IP_V4 -d "${local_ipv4}" -j RETURN
+        rv1=$?
+      fi
+      if [ "${has_nat_v4}" -eq 1 ]; then
+        ${iptables} -t nat -A LOCAL_IP_V4 -d "${local_ipv4}" -j RETURN
+        rv2=$?
+      fi
+      if [ "${rv1}" = "0" ] || [ "${rv2}" = "0" ]; then
+        echo "[Info]: local ip is ${local_ipv4}, anti-loopback rule has been inserted" >> "${logs}/net.log" 2>&1
+      fi
+    done
+  fi
+
+  if ${ip6tables} -t mangle -L LOCAL_IP_V6 >/dev/null 2>&1; then
+    ${ip6tables} -t mangle -F LOCAL_IP_V6 >/dev/null 2>&1
+    ip -6 -o a 2>/dev/null | busybox awk '$2 !~ /^(lo|meta|tun|utun|wg)/ {print $4}' | grep -vE "^(fe80|::1|fd00)" | while read -r local_ipv6; do
+      ${ip6tables} -t mangle -A LOCAL_IP_V6 -d "${local_ipv6}" -j RETURN
+      [ "$?" = "0" ] && echo "[Info]: local ip is ${local_ipv6}, anti-loopback rule has been inserted" >> "${logs}/net.log" 2>&1
+    done
+  fi
+}
+
+rules_add

@@ -9,12 +9,16 @@ case "${0##*/}" in
     done
     printf 'mode: rule\n# downloaded fixture\n' > "$target"
     ;;
-  clash)
+  mihomo)
+    if [ "${1:-}" = "-v" ]; then
+      echo "Mihomo Meta v1.19.12 android arm64"
+      exit 0
+    fi
     [ "${TEST_CONFIG_FAIL:-0}" = 0 ] || exit 1
     ;;
-  box.service)
-    if [ "${TEST_RESTART_FAIL:-0}" = 1 ] && [ ! -e "$BOX_DIR/run/failed-once" ]; then
-      touch "$BOX_DIR/run/failed-once"
+  clash.service)
+    if [ "${TEST_RESTART_FAIL:-0}" = 1 ] && [ ! -e "$CLASH_DIR/run/failed-once" ]; then
+      touch "$CLASH_DIR/run/failed-once"
       exit 1
     fi
     ;;

@@ -1,0 +1,248 @@
+package com.finalpi.clashformagisk.data
+
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import com.finalpi.clashformagisk.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+class ModuleRepository(private val context: Context) {
+
+    companion object {
+        const val WEBUI_SERVICE = "/data/adb/clash/scripts/webui.service"
+        const val CLASH_TOOL = "/data/adb/clash/scripts/clash.tool"
+        const val MIHOMO_CONFIG = "/data/adb/clash/mihomo/config.yaml"
+        const val PACKAGE_LIST_CFG = "/data/adb/clash/package.list.cfg"
+    }
+
+    val apiClient = MihomoApiClient(context)
+
+    private fun rootError(): String = context.getString(R.string.err_root_exec)
+
+    suspend fun checkRoot(): Boolean = RootShell.hasRoot()
+
+    suspend fun fetchStatus(): Result<ModuleStatus> {
+        val res = RootShell.exec("$WEBUI_SERVICE status", rootError())
+        if (!res.isSuccess) return Result.failure(IllegalStateException(res.combinedOutput.ifBlank { context.getString(R.string.err_status_failed) }))
+        val pairs = RootShell.parseBase64Pairs(res.stdout)
+        return Result.success(
+            ModuleStatus(
+                running = pairs["running"] == "true",
+                pid = pairs["pid"].orEmpty(),
+                uptime = pairs["uptime"].orEmpty(),
+                core = pairs["core"].orEmpty().ifBlank { "mihomo" },
+                mode = pairs["mode"].orEmpty().ifBlank { "tproxy" },
+                version = pairs["version"].orEmpty(),
+                configPath = pairs["config_path"].orEmpty().ifBlank { MIHOMO_CONFIG },
+                panelUrl = pairs["panel_url"].orEmpty().ifBlank { "http://127.0.0.1:9090/ui/" }
+            )
+        )
+    }
+
+    suspend fun fetchSettings(): Result<ModuleSettings> {
+        val res = RootShell.exec("$WEBUI_SERVICE settings", rootError())
+        if (!res.isSuccess) return Result.failure(IllegalStateException(res.combinedOutput.ifBlank { context.getString(R.string.err_settings_failed) }))
+        val p = RootShell.parseBase64Pairs(res.stdout)
+        return Result.success(
+            ModuleSettings(
+                networkMode = p["network_mode"].orEmpty().ifBlank { "tproxy" },
+                ipv6 = p["ipv6"] == "true",
+                renew = p["renew"] == "true",
+                updateSubscription = p["update_subscription"] == "true",
+                runCrontab = p["run_crontab"] == "true",
+                customRulesSubs = p["custom_rules_subs"] == "true",
+                enableNetworkServiceControl = p["enable_network_service_control"] == "true",
+                useModuleOnWifiDisconnect = p["use_module_on_wifi_disconnect"] != "false",
+                useModuleOnWifi = p["use_module_on_wifi"] == "true",
+                useSsidMatching = p["use_ssid_matching"] == "true",
+                useWifiListMode = p["use_wifi_list_mode"].orEmpty().ifBlank { "blacklist" },
+                useGhproxy = p["use_ghproxy"] == "true",
+                mihomoStable = p["mihomo_stable"] != "disable",
+                subscriptionUrls = p["subscription_urls"].orEmpty()
+                    .lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList(),
+                wifiSsids = p["wifi_ssids"].orEmpty()
+                    .lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+            )
+        )
+    }
+
+    suspend fun fetchKernelInfo(): Result<KernelInfo> {
+        val res = RootShell.exec("$WEBUI_SERVICE kernel-info", rootError())
+        if (!res.isSuccess) return Result.failure(IllegalStateException(res.combinedOutput.ifBlank { context.getString(R.string.err_kernel_check_failed) }))
+        val p = RootShell.parseBase64Pairs(res.stdout)
+        val current = p["current"].orEmpty()
+        val latest = p["latest"].orEmpty()
+        return Result.success(
+            KernelInfo(
+                current = current,
+                latest = latest,
+                updateAvailable = p["update_available"] == "true",
+                channel = p["channel"].orEmpty().ifBlank { "stable" },
+                checked = true
+            )
+        )
+    }
+
+    suspend fun fetchControllerConfig(): ControllerConfig {
+        val cmd = """
+            if [ -f "$MIHOMO_CONFIG" ]; then
+              ctrl=$(awk '!/^ *#/ && /^external-controller:/ {gsub(/\r/, ""); sub(/^[^:]*:[[:space:]]*/, ""); gsub(/["'\'' ]/, ""); print; exit}' "$MIHOMO_CONFIG" 2>/dev/null)
+              sec=$(awk '!/^ *#/ && /^secret:/ {gsub(/\r/, ""); sub(/^[^:]*:[[:space:]]*/, ""); gsub(/["'\'' ]/, ""); print; exit}' "$MIHOMO_CONFIG" 2>/dev/null)
+              printf 'ctrl=%s\nsec=%s\n' "${'$'}ctrl" "${'$'}sec"
+            fi
+        """.trimIndent()
+        val res = RootShell.exec(cmd)
+        if (!res.isSuccess) return ControllerConfig()
+        var ctrl = ""
+        var secret = ""
+        res.stdout.lineSequence().forEach { line ->
+            when {
+                line.startsWith("ctrl=") -> ctrl = line.removePrefix("ctrl=").trim()
+                line.startsWith("sec=") -> secret = line.removePrefix("sec=").trim()
+            }
+        }
+        val port = ctrl.substringAfterLast(':', "9090").toIntOrNull() ?: 9090
+        return ControllerConfig(host = "127.0.0.1", port = port, secret = secret)
+    }
+
+    suspend fun fetchSavedSsids(): Result<List<String>> {
+        val res = RootShell.exec("$WEBUI_SERVICE saved-ssids", rootError())
+        if (!res.isSuccess) return Result.failure(IllegalStateException(res.combinedOutput.ifBlank { context.getString(R.string.err_saved_ssids_failed) }))
+        val p = RootShell.parseBase64Pairs(res.stdout)
+        val list = p["saved_ssids"].orEmpty()
+            .lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+        return Result.success(list)
+    }
+
+    suspend fun saveSetting(key: String, value: String): ShellResult {
+        val encoded = RootShell.encodeBase64(value)
+        return RootShell.exec("$WEBUI_SERVICE set $key $encoded")
+    }
+
+    suspend fun saveSubscriptions(urls: List<String>): ShellResult {
+        val arg = if (urls.isEmpty()) "''" else urls.joinToString(",") { RootShell.encodeBase64(it) }
+        return RootShell.exec("$WEBUI_SERVICE set-subscriptions $arg")
+    }
+
+    suspend fun saveSsids(ssids: List<String>): ShellResult {
+        val arg = if (ssids.isEmpty()) "''" else ssids.joinToString(",") { RootShell.encodeBase64(it) }
+        return RootShell.exec("$WEBUI_SERVICE set-ssids $arg")
+    }
+
+    suspend fun saveAllSettings(settings: ModuleSettings): Result<Unit> {
+        val entries = listOf(
+            "network_mode" to settings.networkMode,
+            "ipv6" to settings.ipv6.toString(),
+            "renew" to settings.renew.toString(),
+            "update_subscription" to settings.updateSubscription.toString(),
+            "run_crontab" to settings.runCrontab.toString(),
+            "custom_rules_subs" to settings.customRulesSubs.toString(),
+            "enable_network_service_control" to settings.enableNetworkServiceControl.toString(),
+            "use_module_on_wifi_disconnect" to settings.useModuleOnWifiDisconnect.toString(),
+            "use_module_on_wifi" to settings.useModuleOnWifi.toString(),
+            "use_ssid_matching" to settings.useSsidMatching.toString(),
+            "use_wifi_list_mode" to settings.useWifiListMode,
+            "use_ghproxy" to settings.useGhproxy.toString(),
+            "mihomo_stable" to if (settings.mihomoStable) "enable" else "disable"
+        )
+        for ((k, v) in entries) {
+            val res = saveSetting(k, v)
+            if (!res.isSuccess) {
+                return Result.failure(IllegalStateException(res.combinedOutput.ifBlank { context.getString(R.string.err_save_setting_failed, k) }))
+            }
+        }
+        val subRes = saveSubscriptions(settings.subscriptionUrls)
+        if (!subRes.isSuccess) {
+            return Result.failure(IllegalStateException(subRes.combinedOutput.ifBlank { context.getString(R.string.err_save_subs_failed) }))
+        }
+        val ssidRes = saveSsids(settings.wifiSsids)
+        if (!ssidRes.isSuccess) {
+            return Result.failure(IllegalStateException(ssidRes.combinedOutput.ifBlank { context.getString(R.string.err_save_ssids_failed) }))
+        }
+        return Result.success(Unit)
+    }
+
+    suspend fun runServiceActionStream(action: String, onLine: (String) -> Unit): ShellResult {
+        return RootShell.execStream("$WEBUI_SERVICE $action", onLine, rootError())
+    }
+
+    suspend fun runToolStream(subcommand: String, onLine: (String) -> Unit): ShellResult {
+        return RootShell.execStream("$CLASH_TOOL $subcommand", onLine, rootError())
+    }
+
+    suspend fun fetchRawConfig(): Result<String> {
+        val res = RootShell.exec("$WEBUI_SERVICE config", rootError())
+        return if (res.isSuccess) Result.success(res.stdout)
+        else Result.failure(IllegalStateException(res.combinedOutput.ifBlank { context.getString(R.string.err_read_config_failed) }))
+    }
+
+    suspend fun fetchLogs(source: LogSource): Result<String> {
+        val cmd = "if [ -f \"${source.path}\" ]; then tail -n 300 \"${source.path}\"; else echo \"__MISSING__\"; fi"
+        val res = RootShell.exec(cmd, rootError())
+        return if (res.isSuccess) {
+            val out = res.stdout.trim()
+            if (out == "__MISSING__") Result.success(context.getString(R.string.logs_file_missing, source.path))
+            else Result.success(res.stdout)
+        } else {
+            Result.failure(IllegalStateException(res.combinedOutput.ifBlank { context.getString(R.string.err_read_logs_failed) }))
+        }
+    }
+
+    suspend fun fetchAppFilterConfig(): Result<AppFilterConfig> {
+        val res = RootShell.exec("if [ -f \"$PACKAGE_LIST_CFG\" ]; then cat \"$PACKAGE_LIST_CFG\"; fi", rootError())
+        if (!res.isSuccess) return Result.failure(IllegalStateException(res.combinedOutput.ifBlank { context.getString(R.string.err_read_app_filter_failed) }))
+        var mode = "blacklist"
+        val packages = LinkedHashSet<String>()
+        res.stdout.lineSequence().forEach { raw ->
+            val line = raw.substringBefore('#').trim()
+            if (line.isEmpty()) return@forEach
+            if (line.startsWith("mode:")) {
+                val parsed = line.removePrefix("mode:").trim()
+                if (parsed == "whitelist" || parsed == "white") mode = "whitelist"
+                else mode = "blacklist"
+            } else if (line.contains('.')) {
+                val pkg = line.substringAfter(':')
+                if (pkg.isNotEmpty()) packages.add(pkg)
+            }
+        }
+        return Result.success(AppFilterConfig(mode = mode, selectedPackages = packages))
+    }
+
+    suspend fun saveAppFilterConfig(config: AppFilterConfig): Result<Unit> {
+        val content = buildString {
+            appendLine("# black/white list mode.")
+            appendLine("mode:${config.mode}")
+            appendLine("# Managed by Clash for Magisk app")
+            config.selectedPackages.sorted().forEach { pkg ->
+                appendLine(pkg)
+            }
+        }
+        val b64 = RootShell.encodeBase64(content)
+        val cmd = "printf '%s' '$b64' | busybox base64 -d > \"$PACKAGE_LIST_CFG\" && chmod 0644 \"$PACKAGE_LIST_CFG\""
+        val res = RootShell.exec(cmd, rootError())
+        return if (res.isSuccess) Result.success(Unit)
+        else Result.failure(IllegalStateException(res.combinedOutput.ifBlank { context.getString(R.string.err_save_app_filter_failed) }))
+    }
+
+    suspend fun loadInstalledApps(): List<InstalledAppItem> = withContext(Dispatchers.IO) {
+        val pm = context.packageManager
+        val apps = pm.getInstalledApplications(PackageManager.GET_META_DATA)
+        apps.asSequence()
+            .filter { it.packageName != context.packageName }
+            .map { info ->
+                val isSystem = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0 &&
+                    (info.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
+                val label = runCatching { pm.getApplicationLabel(info).toString() }.getOrDefault(info.packageName)
+                val icon = runCatching { pm.getApplicationIcon(info) }.getOrNull()
+                InstalledAppItem(
+                    packageName = info.packageName,
+                    label = label,
+                    isSystem = isSystem,
+                    icon = icon
+                )
+            }
+            .sortedWith(compareBy<InstalledAppItem> { it.isSystem }.thenBy { it.label.lowercase() })
+            .toList()
+    }
+}

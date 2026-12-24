@@ -1,3 +1,10 @@
+#### Changelog v1.12.0 - 24-12-26
+- Refactor the module into a dedicated Mihomo-only distribution renamed to `clash_for_magisk` (`/data/adb/clash`, CLI `cfm`) with automatic migration from legacy `/data/adb/box` installations
+- Fix post-subscription-update network and DNS blackouts: indentation-aware YAML normalization (`prepare_mihomo`), separated IPv4/IPv6 ip-rule preferences, `198.18.0.0/15` and tunnel-interface exemptions, graceful stop with `service.lock` and OOM protection, and config validation with rollback before applying subscriptions
+- Add Mihomo Stable / Alpha channel switching and optional `ghfast.top` GitHub mirror controls across `settings.ini`, `clash.tool`, and `webui.service`
+- Add a native Android companion app (Jetpack Compose + Material 3) with full English/Chinese I18N, automatic installation on module flash/boot, live traffic monitoring, native proxy group switching and latency tests, subscription & core updates, Wi-Fi/SSID rules, per-app filtering, logs, and embedded dashboard
+- Update GitHub Actions release workflow to run script/WebUI tests, build the companion APK, and publish both the flashable module ZIP and standalone APK
+
 #### Changelog v1.11.7 - 05-11-26
 - Execute WebUI commands asynchronously after painting button and dialog feedback
 - Stream live service and subscription logs into the operation dialog

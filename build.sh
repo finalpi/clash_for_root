@@ -1,4 +1,21 @@
 #!/bin/sh
+set -eu
 
-# sed -i "s/$(grep -oP 'version=\K[^ ]+' module.prop)/$(cat module.prop | grep 'version=' | awk -F '=' '{print $2}')($(git log --oneline -n 1 | awk '{print $1}'))/g" module.prop
-zip -r -o -X -ll box_for_root-$(cat module.prop | grep 'version=' | awk -F '=' '{print $2}').zip ./ -x '.git/*' -x 'CHANGELOG.md' -x 'update.json' -x 'build.sh' -x '.github/*' -x 'docs/*'
+VERSION="$(sed -n 's/^version=//p' module.prop)"
+
+if [ "${SKIP_APK_BUILD:-0}" != "1" ] && [ -d "android" ]; then
+  if [ -x "android/gradlew" ]; then
+    (cd android && ./gradlew :app:assembleRelease)
+  elif command -v gradle >/dev/null 2>&1; then
+    (cd android && gradle :app:assembleRelease)
+  else
+    echo "Warning: neither android/gradlew nor gradle found; skipping APK build." >&2
+  fi
+  if [ -f "android/app/build/outputs/apk/release/app-release.apk" ]; then
+    mkdir -p apk
+    cp -f "android/app/build/outputs/apk/release/app-release.apk" "apk/clash_for_magisk.apk"
+  fi
+fi
+
+zip -r -o -X "clash_for_magisk-${VERSION}.zip" ./ \
+  -x '.git/*' -x '.gitignore' -x 'android/*' -x 'CHANGELOG.md' -x 'update.json' -x 'build.sh' -x '.github/*' -x 'docs/*' -x 'tests/*' -x '*.zip' -x '*.sha256' -x 'clash_for_magisk-*.apk'

@@ -1,0 +1,222 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Clash for Magisk</string>
+
+    <!-- Navigation tabs -->
+    <string name="tab_overview">Overview</string>
+    <string name="tab_proxies">Proxies</string>
+    <string name="tab_profiles">Profiles</string>
+    <string name="tab_settings">Settings</string>
+
+    <!-- Common -->
+    <string name="action_refresh">Refresh</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
+    <string name="action_done_close">Done</string>
+    <string name="action_running">Running…</string>
+    <string name="action_save">Save</string>
+    <string name="action_save_restart">Save &amp; Restart</string>
+    <string name="action_add">Add</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_back">Back</string>
+    <string name="action_paste">Paste</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_open_browser">Open in browser</string>
+
+    <!-- Root -->
+    <string name="root_missing_title">Root access required</string>
+    <string name="root_missing_desc">Grant Root permission in Magisk, KernelSU or APatch.</string>
+    <string name="root_missing_toast">Root access denied. Please grant permission in your root manager.</string>
+
+    <!-- Overview -->
+    <string name="status_running">Running</string>
+    <string name="status_stopped">Stopped</string>
+    <string name="status_running_sub">Mihomo core active</string>
+    <string name="status_stopped_sub">Tap to start proxy</string>
+    <string name="action_start">Start</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_restart">Restart</string>
+    <string name="action_update_sub">Update Sub</string>
+    <string name="action_dashboard">Panel</string>
+
+    <string name="section_proxy_mode">Proxy Mode</string>
+    <string name="mode_rule">Rule</string>
+    <string name="mode_global">Global</string>
+    <string name="mode_direct">Direct</string>
+    <string name="mode_switched">Switched to %1$s mode</string>
+    <string name="mode_switch_failed">Failed to switch mode. Make sure Mihomo is running.</string>
+
+    <string name="section_traffic">Traffic</string>
+    <string name="traffic_connections">%1$d active</string>
+    <string name="traffic_download">Download</string>
+    <string name="traffic_upload">Upload</string>
+
+    <string name="section_connectivity">Connectivity</string>
+    <string name="action_test">Test</string>
+    <string name="latency_testing">Testing</string>
+    <string name="latency_timeout">Timeout</string>
+
+    <string name="section_kernel">Mihomo Core</string>
+    <string name="kernel_checking">Checking</string>
+    <string name="kernel_update_available">Update</string>
+    <string name="kernel_up_to_date">Latest</string>
+    <string name="kernel_unknown">Unknown</string>
+    <string name="kernel_current">Current</string>
+    <string name="kernel_latest_stable">Latest Stable</string>
+    <string name="kernel_latest_alpha">Latest Alpha</string>
+    <string name="kernel_not_installed">Not installed</string>
+    <string name="kernel_querying">Checking…</string>
+    <string name="kernel_query_failed">Failed</string>
+    <string name="kernel_channel_stable">Stable</string>
+    <string name="kernel_channel_alpha">Alpha</string>
+    <string name="kernel_mirror_title">GitHub Mirror</string>
+    <string name="kernel_mirror_desc">Accelerate downloads via ghfast.top</string>
+    <string name="kernel_check">Check</string>
+    <string name="kernel_update_to">Update to %1$s</string>
+    <string name="kernel_install_update">Install / Update</string>
+    <string name="kernel_dialog_title">Update Mihomo Core</string>
+    <string name="kernel_dialog_msg">Download and install Mihomo %1$s (%2$s)? Active service will restart automatically.</string>
+    <string name="kernel_via_mirror">via ghfast.top</string>
+    <string name="kernel_via_direct">direct GitHub</string>
+    <string name="kernel_confirm_update">Update</string>
+
+    <!-- Proxies -->
+    <string name="title_proxies">Proxies</string>
+    <string name="proxies_loading">Loading proxy groups…</string>
+    <string name="proxies_stopped">Mihomo is stopped</string>
+    <string name="proxies_empty">No proxy groups found</string>
+    <string name="proxies_start_hint">Start Mihomo to switch nodes and test latency.</string>
+    <string name="proxies_start_btn">Start Mihomo</string>
+    <string name="proxies_reload">Reload</string>
+    <string name="proxies_search_hint">Search %1$d nodes…</string>
+    <string name="proxies_selected">Selected</string>
+    <string name="proxies_switched">%1$s → %2$s</string>
+    <string name="proxies_switch_failed">Cannot manually select in this group</string>
+    <string name="proxies_delay_done">Tested %1$d nodes</string>
+    <string name="proxies_delay_empty">No latency results returned</string>
+
+    <!-- Profiles -->
+    <string name="title_profiles">Profiles</string>
+    <string name="section_subscriptions">Subscriptions</string>
+    <string name="sub_empty">No subscription URL yet. Tap Add to save one into settings.ini.</string>
+    <string name="sub_item_title">Subscription #%1$d</string>
+    <string name="sub_safe_hint">Validates config before restart; rolls back automatically on failure.</string>
+    <string name="sub_update_btn">Update Subscription</string>
+    <string name="sub_need_single_url">Requires exactly 1 URL for full update</string>
+    <string name="sub_add_title">Add Subscription</string>
+    <string name="sub_url_label">Mihomo / Clash URL</string>
+    <string name="sub_url_invalid">URL must start with http:// or https://</string>
+    <string name="sub_add_confirm">Save</string>
+    <string name="sub_saved">Saved %1$d subscription(s)</string>
+    <string name="sub_save_failed">Failed to save subscriptions</string>
+
+    <string name="section_automation">Automation</string>
+    <string name="pref_update_sub">Subscription updates</string>
+    <string name="pref_update_sub_desc">Allow manual and scheduled fetches</string>
+    <string name="pref_renew">Overwrite config</string>
+    <string name="pref_renew_desc">Replace entire config.yaml on update</string>
+    <string name="pref_custom_rules">Sync subscription rules</string>
+    <string name="pref_custom_rules_desc">Merge rules in provider mode</string>
+    <string name="pref_cron">Scheduled tasks (Cron)</string>
+    <string name="pref_cron_desc">Auto-update GeoX and subscriptions</string>
+
+    <string name="section_assets">Assets &amp; Config</string>
+    <string name="action_update_geox">Update GeoX</string>
+    <string name="action_update_ui">Update UI</string>
+    <string name="action_view_yaml">View config.yaml</string>
+    <string name="config_viewer_title">config.yaml</string>
+    <string name="config_loading">Loading config.yaml…</string>
+    <string name="config_copied">Configuration copied</string>
+
+    <!-- Settings -->
+    <string name="title_settings">Settings</string>
+    <string name="section_tools">Tools</string>
+    <string name="tool_app_filter">App Filter</string>
+    <string name="tool_app_filter_desc">Per-app blacklist / whitelist (package.list.cfg)</string>
+    <string name="tool_dashboard">Web Dashboard</string>
+    <string name="tool_logs">Logs</string>
+    <string name="tool_logs_desc">Runtime, core and network switch logs</string>
+
+    <string name="section_network">Network</string>
+    <string name="pref_ipv6">IPv6</string>
+    <string name="pref_ipv6_desc">Block IPv6 leaks when disabled</string>
+
+    <string name="section_wifi">Wi-Fi Automation</string>
+    <string name="wifi_refresh">Scan Saved</string>
+    <string name="wifi_loading">Loading…</string>
+    <string name="pref_net_ctrl">Auto control by network</string>
+    <string name="pref_net_ctrl_desc">Toggle service automatically on Wi-Fi changes</string>
+    <string name="pref_ssid_match">Match SSID list</string>
+    <string name="pref_ssid_match_desc">Control module using the SSIDs below</string>
+    <string name="pref_wifi_off">Enable on cellular</string>
+    <string name="pref_wifi_off_desc">Start proxy when Wi-Fi disconnects</string>
+    <string name="pref_wifi_on">Enable on Wi-Fi</string>
+    <string name="pref_wifi_on_desc">Keep proxy active on Wi-Fi</string>
+    <string name="wifi_mode_blacklist">Blacklist (pause)</string>
+    <string name="wifi_mode_whitelist">Whitelist (enable)</string>
+    <string name="wifi_selected_label">Active SSIDs (tap to remove)</string>
+    <string name="wifi_empty">None</string>
+    <string name="wifi_input_hint">Add SSID manually</string>
+    <string name="wifi_saved_label">Saved Wi-Fi networks</string>
+    <string name="settings_saved">Settings saved</string>
+    <string name="settings_save_failed">Failed to save settings</string>
+
+    <!-- App Filter -->
+    <string name="app_filter_subtitle">%1$d selected · %2$s</string>
+    <string name="app_filter_blacklist_short">Blacklist</string>
+    <string name="app_filter_whitelist_short">Whitelist</string>
+    <string name="app_filter_blacklist">Blacklist (bypass proxy)</string>
+    <string name="app_filter_whitelist">Whitelist (proxy only)</string>
+    <string name="app_filter_search">Search apps…</string>
+    <string name="app_filter_system">System</string>
+    <string name="app_filter_saved">Saved app filter (%1$d apps)</string>
+    <string name="app_filter_save_failed">Failed to save app filter</string>
+
+    <!-- Logs & Dashboard -->
+    <string name="title_logs">Logs</string>
+    <string name="log_runs">Runtime</string>
+    <string name="log_mihomo">Core</string>
+    <string name="log_netswitch">Network</string>
+    <string name="logs_loading">Loading logs…</string>
+    <string name="logs_empty">No logs available</string>
+    <string name="logs_copied">Logs copied</string>
+    <string name="title_dashboard">Mihomo Panel</string>
+
+    <!-- Operation Titles & Feedback -->
+    <string name="op_start">Start Mihomo</string>
+    <string name="op_stop">Stop Mihomo</string>
+    <string name="op_restart">Restart Mihomo</string>
+    <string name="op_subscription">Update Subscription</string>
+    <string name="op_kernel">Update Mihomo Core</string>
+    <string name="op_geox">Update GeoX</string>
+    <string name="op_zashboard">Update Dashboard UI</string>
+    <string name="op_apply_settings">Apply Settings &amp; Restart</string>
+    <string name="op_apply_app_filter">Apply App Filter &amp; Restart</string>
+    <string name="op_connecting">Running with Root…</string>
+    <string name="op_done">%1$s completed</string>
+    <string name="op_failed">%1$s failed</string>
+    <string name="op_finished_fallback">Completed.</string>
+    <string name="op_failed_fallback">Failed (exit code %1$d).</string>
+    <string name="mirror_enabled">ghfast.top mirror enabled</string>
+    <string name="mirror_disabled">Mirror disabled (direct GitHub)</string>
+    <string name="channel_stable_toast">Switched to Stable channel</string>
+    <string name="channel_alpha_toast">Switched to Alpha channel</string>
+
+    <!-- Data & Shell Fallback Errors -->
+    <string name="err_api_unreachable">Mihomo API unreachable (HTTP %1$d)</string>
+    <string name="err_status_failed">Failed to read status</string>
+    <string name="err_settings_failed">Failed to read settings</string>
+    <string name="err_kernel_check_failed">Failed to check core version</string>
+    <string name="err_saved_ssids_failed">Failed to read saved Wi-Fi networks</string>
+    <string name="err_save_setting_failed">Failed to save %1$s</string>
+    <string name="err_save_subs_failed">Failed to save subscription list</string>
+    <string name="err_save_ssids_failed">Failed to save SSID list</string>
+    <string name="err_read_config_failed">Failed to read config.yaml</string>
+    <string name="err_read_logs_failed">Failed to read logs</string>
+    <string name="err_read_app_filter_failed">Failed to read app filter list</string>
+    <string name="err_save_app_filter_failed">Failed to save package.list.cfg</string>
+    <string name="err_root_exec">Unable to execute Root command. Check Magisk / KernelSU / APatch permission.</string>
+    <string name="logs_file_missing">Log file not found (%1$s)</string>
+</resources>

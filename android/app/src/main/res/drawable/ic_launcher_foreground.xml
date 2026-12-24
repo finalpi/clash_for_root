@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer stylized shield prism -->
+    <path
+        android:pathData="M54,23 L79,34 L79,55 C79,71 68.5,82.5 54,87 C39.5,82.5 29,71 29,55 L29,34 Z"
+        android:strokeWidth="2.5"
+        android:strokeColor="#662DD4A0"
+        android:fillColor="#1A2DD4A0" />
+    <!-- Dynamic geometric Mihomo lightning-wing mark -->
+    <path android:pathData="M58.5,31 L39.5,56.5 L53,56.5 L49.5,77 L68.5,51.5 L55,51.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="68"
+                android:endY="77"
+                android:startX="40"
+                android:startY="31"
+                android:type="linear">
+                <item android:color="#FF73E0B1" android:offset="0.0" />
+                <item android:color="#FF2DD4A0" android:offset="0.5" />
+                <item android:color="#FF38BDF8" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

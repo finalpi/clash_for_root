@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  const CONTROL = '/data/adb/box/scripts/webui.service';
+  const CONTROL = '/data/adb/clash/scripts/webui.service';
   const previewMode = ['127.0.0.1', 'localhost'].includes(window.location.hostname);
   const state = {
     status: {}, settings: {}, kernel: {}, config: '', busy: false, panelUrl: '',
@@ -54,7 +54,7 @@
         else reject(new Error('KernelSU WebUI bridge unavailable'));
         return;
       }
-      const callbackName = `__boxControlCallback${Date.now()}${Math.floor(Math.random() * 1000)}`;
+      const callbackName = `__clashControlCallback${Date.now()}${Math.floor(Math.random() * 1000)}`;
       window[callbackName] = (code, stdout, stderr) => {
         delete window[callbackName];
         const result = { code: Number(code), stdout: stdout || '', stderr: stderr || '' };
@@ -81,7 +81,7 @@
     await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
     if (!window.ksu || typeof window.ksu.spawn !== 'function') return legacyExec(command(action, args));
     return new Promise((resolve, reject) => {
-      const callbackName = `__boxControlProcess${Date.now()}${Math.floor(Math.random() * 1000)}`;
+      const callbackName = `__clashControlProcess${Date.now()}${Math.floor(Math.random() * 1000)}`;
       let stdout = '';
       let stderr = '';
       const append = (type, data) => {
@@ -113,8 +113,8 @@
 
   function demoResponse(commandText) {
     const pairs = (data) => Object.entries(data).map(([key, value]) => `${key}=${encode(value)}`).join('\n');
-    if (commandText.endsWith(' status')) return pairs({ running: 'true', pid: '1613', uptime: '03:12:42', core: 'clash', mode: 'tun', version: 'Mihomo v1.19.12', config_path: '/data/adb/box/clash/config.yaml', panel_url: 'http://127.0.0.1:9090/ui/' });
-    if (commandText.endsWith(' settings')) return pairs({ bin_name: 'clash', network_mode: 'tun', ipv6: 'false', renew: 'false', update_subscription: 'true', run_crontab: 'false', custom_rules_subs: 'false', subscription_urls: 'https://example.com/subscription', enable_network_service_control: 'false', use_module_on_wifi_disconnect: 'true', use_module_on_wifi: 'false', use_ssid_matching: 'false', use_wifi_list_mode: 'blacklist', wifi_ssids: 'Home WiFi' });
+    if (commandText.endsWith(' status')) return pairs({ running: 'true', pid: '1613', uptime: '03:12:42', core: 'mihomo', mode: 'tun', version: 'Mihomo v1.19.12', config_path: '/data/adb/clash/mihomo/config.yaml', panel_url: 'http://127.0.0.1:9090/ui/' });
+    if (commandText.endsWith(' settings')) return pairs({ network_mode: 'tun', ipv6: 'false', renew: 'false', update_subscription: 'true', run_crontab: 'false', custom_rules_subs: 'false', subscription_urls: 'https://example.com/subscription', enable_network_service_control: 'false', use_module_on_wifi_disconnect: 'true', use_module_on_wifi: 'false', use_ssid_matching: 'false', use_wifi_list_mode: 'blacklist', wifi_ssids: 'Home WiFi' });
     if (commandText.endsWith(' saved-ssids')) return pairs({ saved_ssids: 'Home WiFi\nOffice\nCafe Guest' });
     if (commandText.endsWith(' traffic')) {
       const tick = Math.floor(Date.now() / 1000);
@@ -123,7 +123,7 @@
     if (commandText.endsWith(' latency')) return pairs({ baidu: '163', google: '286', youtube: '412' });
     if (commandText.endsWith(' kernel-info')) return pairs({ current: 'v1.19.12', latest: 'v1.19.33', update_available: 'true' });
     if (commandText.endsWith(' config')) return 'mixed-port: 7890\nallow-lan: true\nmode: rule\nlog-level: info\nexternal-controller: 0.0.0.0:9090\n\ndns:\n  enable: true\n  enhanced-mode: fake-ip\n';
-    if (commandText.endsWith(' logs')) return '11:12 am [Info]: clash service is running.\n11:12 am [Info]: clash status: S (sleeping) (PID: 1613)\n11:12 am [Info]: local IP: 192.168.1.20';
+    if (commandText.endsWith(' logs')) return '11:12 am [Info]: mihomo service is running.\n11:12 am [Info]: mihomo status: S (sleeping) (PID: 1613)\n11:12 am [Info]: local IP: 192.168.1.20';
     return '演示模式：操作已模拟完成。真机中会通过 KernelSU WebUI 执行。';
   }
 
@@ -189,8 +189,8 @@
       const running = state.status.running === 'true';
       $('#statusIndicator').className = `status-indicator ${running ? 'running' : 'stopped'}`;
       $('#statusLabel').textContent = running ? '服务运行中' : '服务已停止';
-      $('#statusDetail').textContent = state.status.version || (running ? '核心进程工作正常' : '可点击“开启”启动服务');
-      $('#coreValue').textContent = state.status.core || '—';
+      $('#statusDetail').textContent = state.status.version || (running ? 'Mihomo 进程工作正常' : '可点击“开启”启动服务');
+      $('#coreValue').textContent = state.status.core || 'mihomo';
       $('#modeValue').textContent = state.status.mode || '—';
       $('#pidValue').textContent = state.status.pid || '—';
       $('#uptimeValue').textContent = state.status.uptime || '—';
@@ -215,11 +215,11 @@
       const result = await exec(command('settings'));
       state.settings = parsePairs(result.stdout);
       const form = $('#settingsForm');
-      ['bin_name', 'network_mode', 'use_wifi_list_mode'].forEach((key) => { if (form.elements[key]) form.elements[key].value = state.settings[key] || ''; });
+      ['network_mode', 'use_wifi_list_mode'].forEach((key) => { if (form.elements[key]) form.elements[key].value = state.settings[key] || ''; });
       ['ipv6', 'renew', 'update_subscription', 'run_crontab', 'custom_rules_subs', 'enable_network_service_control', 'use_module_on_wifi_disconnect', 'use_module_on_wifi', 'use_ssid_matching'].forEach((key) => { form.elements[key].checked = state.settings[key] === 'true'; });
       $('#subscriptionUrls').value = state.settings.subscription_urls || '';
       const count = (state.settings.subscription_urls || '').split(/\r?\n/).filter(Boolean).length;
-      $('#subscriptionSource').innerHTML = `已从 <code>subscription_url_clash</code> 读取 ${count} 个 Clash/Mihomo 地址。`;
+      $('#subscriptionSource').innerHTML = `已从 <code>subscription_url_mihomo</code> 读取 ${count} 个 Mihomo 订阅地址。`;
       $('#wifiSsids').value = state.settings.wifi_ssids || '';
       const ssidCount = (state.settings.wifi_ssids || '').split(/\r?\n/).filter(Boolean).length;
       $('#ssidSource').textContent = `已从 settings.ini 读取 ${ssidCount} 个 SSID；保存并应用后生效。`;
@@ -415,7 +415,7 @@
 
   function restoreCachedKernelInfo() {
     try {
-      const cached = JSON.parse(localStorage.getItem('box.kernel.latest') || 'null');
+      const cached = JSON.parse(localStorage.getItem('clash.kernel.latest') || 'null');
       if (cached && /^v[0-9]+\.[0-9]+\.[0-9]+$/.test(cached.version) && Date.now() - cached.time < 86400000) {
         state.kernel.latest = cached.version;
       }
@@ -430,7 +430,7 @@
       const result = await spawn('kernel-info');
       state.kernel = { ...state.kernel, ...parsePairs(result.stdout) };
       if (state.kernel.latest && state.kernel.latest !== 'unavailable') {
-        try { localStorage.setItem('box.kernel.latest', JSON.stringify({ version: state.kernel.latest, time: Date.now() })); } catch (_) { /* Storage can be disabled. */ }
+        try { localStorage.setItem('clash.kernel.latest', JSON.stringify({ version: state.kernel.latest, time: Date.now() })); } catch (_) { /* Storage can be disabled. */ }
       }
       renderKernelInfo();
     } catch (error) {
@@ -444,7 +444,7 @@
     if (state.busy) return;
     if (state.kernel.latest === 'unavailable') return loadKernelInfo();
     const target = state.kernel.latest || '最新稳定版';
-    if (!window.confirm(`将下载并安装 Mihomo ${target}。运行中的 Clash 服务会自动重启，是否继续？`)) return;
+    if (!window.confirm(`将下载并安装 Mihomo ${target}。运行中的 Mihomo 服务会自动重启，是否继续？`)) return;
     setBusy(true);
     setButtonLoading($('#updateKernelButton'), true, '更新中');
     showOperation(`正在更新 Mihomo ${target}`, '正在连接 GitHub Release…');
@@ -464,7 +464,7 @@
     const form = $('#settingsForm');
     const values = {};
     if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur();
-    ['bin_name', 'network_mode', 'use_wifi_list_mode'].forEach((key) => { values[key] = form.elements[key].value; });
+    ['network_mode', 'use_wifi_list_mode'].forEach((key) => { values[key] = form.elements[key].value; });
     ['ipv6', 'renew', 'update_subscription', 'run_crontab', 'custom_rules_subs', 'enable_network_service_control', 'use_module_on_wifi_disconnect', 'use_module_on_wifi', 'use_ssid_matching'].forEach((key) => { values[key] = form.elements[key].checked ? 'true' : 'false'; });
     const urls = $('#subscriptionUrls').value.split(/\r?\n/).map((url) => url.trim()).filter(Boolean);
     const invalid = urls.find((url) => !/^https?:\/\/\S+$/i.test(url));
@@ -485,12 +485,12 @@
     try { data = collectSettings(); } catch (error) { toast(error.message); return; }
     setBusy(true);
     setButtonLoading(button, true, '保存中');
-    showOperation('保存 Clash/Mihomo 订阅', '正在写入 settings.ini…');
+    showOperation('保存 Mihomo 订阅', '正在写入 settings.ini…');
     try {
       await exec(command('set-subscriptions', [data.urls.map((url) => encode(url)).join(',')]));
       state.settings.subscription_urls = data.urls.join('\n');
-      $('#subscriptionSource').innerHTML = `已向 <code>subscription_url_clash</code> 写入 ${data.urls.length} 个 Clash/Mihomo 地址。`;
-      $('#operationOutput').textContent = `已写入 ${data.urls.length} 个 Clash/Mihomo 订阅地址。`;
+      $('#subscriptionSource').innerHTML = `已向 <code>subscription_url_mihomo</code> 写入 ${data.urls.length} 个 Mihomo 订阅地址。`;
+      $('#operationOutput').textContent = `已写入 ${data.urls.length} 个 Mihomo 订阅地址。`;
       toast('订阅地址已写入 settings.ini');
     } catch (error) {
       $('#operationOutput').textContent = `保存失败\n\n${error.message}`;
@@ -585,7 +585,7 @@
     const frame = $('#mihomoFrame');
     const status = $('#panelFrameStatus');
     if (!state.panelUrl) {
-      status.textContent = '未找到 Mihomo external-controller 地址，请先启动 Clash。';
+      status.textContent = '未找到 Mihomo external-controller 地址，请先启动 Mihomo。';
       frame.classList.remove('loaded');
       return;
     }
