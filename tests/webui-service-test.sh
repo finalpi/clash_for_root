@@ -66,6 +66,31 @@ fi
 bash "${control}" set mihomo_stable ZW5hYmxl >/dev/null
 grep -q '^mihomo_stable="enable"$' "${test_dir}/settings.ini"
 
+bash "${control}" set quic ZGlzYWJsZQ== >/dev/null
+grep -q '^quic="disable"$' "${test_dir}/settings.ini"
+bash "${control}" set quic ZW5hYmxl >/dev/null
+grep -q '^quic="enable"$' "${test_dir}/settings.ini"
+
+bash "${control}" set tproxy_port OTg5OQ== >/dev/null
+grep -q '^tproxy_port="9899"$' "${test_dir}/settings.ini"
+if bash "${control}" set tproxy_port ODA= >/dev/null 2>&1; then
+  echo "privileged port < 1024 was unexpectedly accepted" >&2
+  exit 1
+fi
+bash "${control}" set tproxy_port OTg5OA== >/dev/null
+
+bash "${control}" set auto_update_interval MTI= >/dev/null
+grep -q '^auto_update_interval="12"$' "${test_dir}/settings.ini"
+bash "${control}" set auto_update_wifi_only dHJ1ZQ== >/dev/null
+grep -q '^auto_update_wifi_only="true"$' "${test_dir}/settings.ini"
+
+bash "${control}" set-manual true >/dev/null
+test -f "${test_dir}/manual"
+manual_status="$(bash "${control}" status | grep '^manual_mode=' | cut -d= -f2- | base64 -d)"
+[[ "${manual_status}" == "true" ]]
+bash "${control}" set-manual false >/dev/null
+test ! -f "${test_dir}/manual"
+
 # bin_name must be rejected as non-editable (Mihomo-only)
 if bash "${control}" set bin_name c2luZy1ib3g= >/dev/null 2>&1; then
   echo "bin_name was unexpectedly accepted" >&2

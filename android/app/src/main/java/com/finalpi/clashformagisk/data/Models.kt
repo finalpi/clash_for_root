@@ -27,17 +27,23 @@ data class ModuleStatus(
     val configPath: String = "/data/adb/clash/mihomo/config.yaml",
     val panelUrl: String = "http://127.0.0.1:9090/ui/",
     val mihomoInstalled: Boolean = true,
-    val hasValidConfig: Boolean = true
+    val hasValidConfig: Boolean = true,
+    val manualMode: Boolean = false
 )
 
 @Immutable
 data class ModuleSettings(
     val networkMode: String = "tproxy",
+    val tproxyPort: Int = 9898,
+    val redirPort: Int = 9797,
     val ipv6: Boolean = false,
     val dnsHijack: Boolean = true,
+    val quicEnabled: Boolean = true,
     val renew: Boolean = true,
     val updateSubscription: Boolean = true,
     val runCrontab: Boolean = false,
+    val autoUpdateIntervalHours: Int = 6,
+    val autoUpdateWifiOnly: Boolean = false,
     val customRulesSubs: Boolean = false,
     val enableNetworkServiceControl: Boolean = false,
     val useModuleOnWifiDisconnect: Boolean = true,
@@ -46,9 +52,126 @@ data class ModuleSettings(
     val useWifiListMode: String = "blacklist",
     val useGhproxy: Boolean = false,
     val mihomoStable: Boolean = true,
+    val cgroupMemcg: Boolean = false,
+    val memcgLimit: String = "100M",
+    val cgroupCpuset: Boolean = false,
+    val allowCpu: String = "0-7",
+    val cgroupBlkio: Boolean = false,
+    val blkioWeight: String = "900",
     val subscriptionUrls: List<String> = emptyList(),
     val wifiSsids: List<String> = emptyList()
 )
+
+@Immutable
+data class HotspotProxyConfig(
+    val allowInterfaces: List<String> = listOf("ap+", "swlan+", "wlan1", "wlan2", "rndis+", "ncm+", "eth+"),
+    val ignoreInterfaces: List<String> = emptyList()
+) {
+    val enabled: Boolean get() = allowInterfaces.isNotEmpty()
+}
+
+@Immutable
+data class CustomRuleEntry(
+    val id: String,
+    val rule: String,
+    val enabled: Boolean = true
+)
+
+@Immutable
+data class MihomoOverrideConfig(
+    val enabled: Boolean = false,
+    // Core & Performance (null = Follow subscription)
+    val unifiedDelay: Boolean? = null,
+    val tcpConcurrent: Boolean? = null,
+    val findProcessMode: String = "",
+    val globalClientFingerprint: String = "",
+    val geodataMode: Boolean? = null,
+    val geodataLoader: String = "",
+    val storeSelected: Boolean? = null,
+    val storeFakeIp: Boolean? = null,
+    val allowLan: Boolean? = null,
+    val logLevel: String = "",
+    val keepAliveInterval: Int = 0,
+    val mixedPort: Int = 0,
+    val controllerPort: Int = 0,
+    val controllerSecret: String = "",
+    // DNS
+    val dnsEnhancedMode: String = "",
+    val dnsRespectRules: Boolean? = null,
+    val dnsPreferH3: Boolean? = null,
+    val dnsUseHosts: Boolean? = null,
+    val dnsCacheAlgorithm: String = "",
+    val dnsDefaultNameservers: List<String> = emptyList(),
+    val dnsNameservers: List<String> = emptyList(),
+    val dnsFallback: List<String> = emptyList(),
+    val fakeIpFilterAppend: List<String> = emptyList(),
+    // Domain Sniffer
+    val snifferEnable: Boolean? = null,
+    val snifferForceDnsMapping: Boolean? = null,
+    val snifferParsePureIp: Boolean? = null,
+    val snifferOverrideDestination: Boolean? = null,
+    val snifferSkipDomains: List<String> = emptyList(),
+    // TUN
+    val tunStack: String = "",
+    val tunMtu: Int = 0,
+    val tunStrictRoute: Boolean? = null,
+    // Routing Rules & Hosts
+    val prependRules: List<CustomRuleEntry> = emptyList(),
+    val appendRules: List<CustomRuleEntry> = emptyList(),
+    val customHosts: Map<String, String> = emptyMap()
+) {
+    val activeFieldCount: Int
+        get() {
+            var count = 0
+            if (unifiedDelay != null) count++
+            if (tcpConcurrent != null) count++
+            if (findProcessMode.isNotBlank()) count++
+            if (globalClientFingerprint.isNotBlank()) count++
+            if (geodataMode != null) count++
+            if (geodataLoader.isNotBlank()) count++
+            if (storeSelected != null) count++
+            if (storeFakeIp != null) count++
+            if (allowLan != null) count++
+            if (logLevel.isNotBlank()) count++
+            if (keepAliveInterval > 0) count++
+            if (mixedPort > 0) count++
+            if (controllerPort > 0) count++
+            if (controllerSecret.isNotBlank()) count++
+            if (dnsEnhancedMode.isNotBlank()) count++
+            if (dnsRespectRules != null) count++
+            if (dnsPreferH3 != null) count++
+            if (dnsUseHosts != null) count++
+            if (dnsCacheAlgorithm.isNotBlank()) count++
+            if (dnsDefaultNameservers.isNotEmpty()) count++
+            if (dnsNameservers.isNotEmpty()) count++
+            if (dnsFallback.isNotEmpty()) count++
+            if (fakeIpFilterAppend.isNotEmpty()) count++
+            if (snifferEnable != null) count++
+            if (snifferForceDnsMapping != null) count++
+            if (snifferParsePureIp != null) count++
+            if (snifferOverrideDestination != null) count++
+            if (snifferSkipDomains.isNotEmpty()) count++
+            if (tunStack.isNotBlank()) count++
+            if (tunMtu > 0) count++
+            if (tunStrictRoute != null) count++
+            count += prependRules.count { it.enabled && it.rule.isNotBlank() }
+            count += appendRules.count { it.enabled && it.rule.isNotBlank() }
+            count += customHosts.size
+            return count
+        }
+}
+
+@Immutable
+data class OverrideStoreData(
+    val config: MihomoOverrideConfig = MihomoOverrideConfig(),
+    val rawYaml: String = ""
+) {
+    val hasCustomYaml: Boolean
+        get() = rawYaml.lineSequence().any { line ->
+            val t = line.trim()
+            t.isNotEmpty() && !t.startsWith("#")
+        }
+}
 
 @Immutable
 data class WifiNetworkInfo(

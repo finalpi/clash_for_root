@@ -15,13 +15,17 @@ import com.finalpi.clashformagisk.data.ConnectionRouteFilter
 import com.finalpi.clashformagisk.data.ConnectionSortMode
 import com.finalpi.clashformagisk.data.ConnectionsSnapshot
 import com.finalpi.clashformagisk.data.ControllerConfig
+import com.finalpi.clashformagisk.data.HotspotProxyConfig
 import com.finalpi.clashformagisk.data.InstalledAppItem
 import com.finalpi.clashformagisk.data.KernelInfo
 import com.finalpi.clashformagisk.data.LogSource
 import com.finalpi.clashformagisk.data.ModuleRepository
 import com.finalpi.clashformagisk.data.ModuleSettings
 import com.finalpi.clashformagisk.data.ModuleStatus
+import com.finalpi.clashformagisk.data.OverrideRepository
+import com.finalpi.clashformagisk.data.OverrideStoreData
 import com.finalpi.clashformagisk.data.ProfileRepository
+import com.finalpi.clashformagisk.data.YamlOverrideEngine
 import com.finalpi.clashformagisk.data.ProxyOverview
 import com.finalpi.clashformagisk.data.ProxySortMode
 import com.finalpi.clashformagisk.data.ProxyViewMode
@@ -95,6 +99,15 @@ data class ProfilesUiState(
 )
 
 @Immutable
+data class OverrideUiState(
+    val data: OverrideStoreData = OverrideStoreData(),
+    val loaded: Boolean = false,
+    val saving: Boolean = false,
+    val previewYaml: String? = null,
+    val previewLoading: Boolean = false
+)
+
+@Immutable
 data class MainUiState(
     val rootChecked: Boolean = false,
     val hasRoot: Boolean = true,
@@ -103,6 +116,8 @@ data class MainUiState(
     val serviceTransition: String? = null, // "start", "stop", "restart"
     val status: ModuleStatus = ModuleStatus(),
     val settings: ModuleSettings = ModuleSettings(),
+    val hotspotConfig: HotspotProxyConfig = HotspotProxyConfig(),
+    val hotspotLoaded: Boolean = false,
     val kernelInfo: KernelInfo = KernelInfo(),
     val controller: ControllerConfig = ControllerConfig(),
     val latencies: List<SiteLatency> = listOf(
@@ -129,6 +144,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val prefs = application.getSharedPreferences("clash_ui_prefs", Context.MODE_PRIVATE)
     private val repo = ModuleRepository(application.applicationContext)
     private val profileRepo = ProfileRepository(application.applicationContext)
+    private val overrideRepo = OverrideRepository(application.applicationContext)
     private val toastIdGen = AtomicLong(1L)
 
     // Isolated Theme StateFlow -> never recomposes on traffic, proxy or connection ticks
@@ -157,6 +173,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Isolated Multi-Subscription Profiles StateFlow -> collected by ProfilesScreen & Overview quick update!
     private val _profilesState = MutableStateFlow(ProfilesUiState())
     val profilesState: StateFlow<ProfilesUiState> = _profilesState.asStateFlow()
+
+    // Isolated Override StateFlow -> collected ONLY by AdvancedScreen & OverrideEditorScreen!
+    private val _overrideState = MutableStateFlow(OverrideUiState())
+    val overrideState: StateFlow<OverrideUiState> = _overrideState.asStateFlow()
 
     // Isolated Proxies StateFlow -> collected by ProxiesScreen & active-node summary card
     private val _proxyState = MutableStateFlow(
@@ -365,6 +385,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             AutoUpdateScheduler.sync(getApplication(), cfg)
         }
         loadProfilesStore(_uiState.value.settings.subscriptionUrls)
+        loadOverrideStore()
 
         if (_uiState.value.status.running) {
             refreshProxies()
@@ -984,7 +1005,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             var nextActiveId = cur.activeProfileId
 
             if (shouldActivate) {
-                val act = profileRepo.activateProfile(ready, _uiState.value.status.running)
+                val act = profileRepo.activateProfile(ready, _uiState.value.status.running, _overrideState.value.data)
                 if (act.isSuccess) {
                     nextActiveId = ready.id
                 } else {
@@ -1067,7 +1088,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val fresh = result.getOrThrow()
             val isActive = _profilesState.value.activeProfileId == profileId
             if (isActive) {
-                val act = profileRepo.activateProfile(fresh, _uiState.value.status.running)
+                val act = profileRepo.activateProfile(fresh, _uiState.value.status.running, _overrideState.value.data)
                 if (act.isFailure) {
                     _profilesState.update { st ->
                         st.copy(
@@ -1124,7 +1145,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                     if (profile.id == activeId) {
-                        val act = profileRepo.activateProfile(fresh, _uiState.value.status.running)
+                        val act = profileRepo.activateProfile(fresh, _uiState.value.status.running, _overrideState.value.data)
                         if (act.isSuccess) activeUpdated = true else failCount++
                     }
                 } else {
@@ -1169,7 +1190,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
 
-            val act = profileRepo.activateProfile(ready, _uiState.value.status.running)
+            val act = profileRepo.activateProfile(ready, _uiState.value.status.running, _overrideState.value.data)
             if (act.isFailure) {
                 _profilesState.update { it.copy(activatingId = null) }
                 showToast(act.exceptionOrNull()?.message ?: str(R.string.profile_err_activate), ToastTone.ERROR)
@@ -1302,6 +1323,150 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 showToast(res.exceptionOrNull()?.message ?: str(R.string.app_filter_save_failed), ToastTone.ERROR)
             }
         }
+    }
+
+    private suspend fun loadOverrideStore() {
+        if (!_uiState.value.hasRoot) return
+        overrideRepo.load().onSuccess { data ->
+            _overrideState.update { it.copy(data = data, loaded = true) }
+        }
+    }
+
+    fun newOverrideRuleId(): String = overrideRepo.newRuleId()
+
+    fun toggleOverrideEnabled(enabled: Boolean) {
+        val current = _overrideState.value.data
+        if (current.config.enabled == enabled || _overrideState.value.saving) return
+        val next = current.copy(config = current.config.copy(enabled = enabled))
+        saveAndApplyOverride(next, onCompleted = {})
+    }
+
+    fun saveAndApplyOverride(
+        data: OverrideStoreData,
+        onCompleted: () -> Unit
+    ) {
+        if (_overrideState.value.saving) return
+        if (data.config.enabled && data.hasCustomYaml) {
+            val syntax = YamlOverrideEngine.validateOverrideSyntax(data.rawYaml)
+            if (syntax.isFailure) {
+                showToast(syntax.exceptionOrNull()?.message ?: str(R.string.override_syntax_err), ToastTone.ERROR)
+                return
+            }
+        }
+        viewModelScope.launch {
+            _overrideState.update { it.copy(saving = true) }
+            val saved = overrideRepo.save(data)
+            if (saved.isFailure) {
+                _overrideState.update { it.copy(saving = false) }
+                showToast(saved.exceptionOrNull()?.message ?: str(R.string.err_override_save_failed), ToastTone.ERROR)
+                return@launch
+            }
+            _overrideState.update { it.copy(data = data, loaded = true) }
+
+            val pState = _profilesState.value
+            val active = pState.profiles.find { it.id == pState.activeProfileId }
+            val hasConfig = _uiState.value.status.hasValidConfig || active?.hasLocalFile == true
+            if (hasConfig) {
+                val applied = profileRepo.reapplyOverride(active, _uiState.value.status.running, data)
+                _overrideState.update { it.copy(saving = false) }
+                if (applied.isFailure) {
+                    showToast(applied.exceptionOrNull()?.message ?: str(R.string.override_apply_failed), ToastTone.ERROR)
+                    return@launch
+                }
+                onCompleted()
+                showToast(
+                    str(if (data.config.enabled) R.string.override_applied_toast else R.string.override_disabled_restored_toast),
+                    ToastTone.SUCCESS
+                )
+                refreshCoreState()
+            } else {
+                _overrideState.update { it.copy(saving = false) }
+                onCompleted()
+                showToast(str(R.string.override_saved_only_toast), ToastTone.SUCCESS)
+            }
+        }
+    }
+
+    fun loadOverridePreview(draft: OverrideStoreData) {
+        if (draft.hasCustomYaml) {
+            val syntax = YamlOverrideEngine.validateOverrideSyntax(draft.rawYaml)
+            if (syntax.isFailure) {
+                showToast(syntax.exceptionOrNull()?.message ?: str(R.string.override_syntax_err), ToastTone.ERROR)
+                return
+            }
+        }
+        viewModelScope.launch {
+            _overrideState.update { it.copy(previewLoading = true, previewYaml = null) }
+            val previewRes = profileRepo.previewMergedYaml(
+                activeProfileId = _profilesState.value.activeProfileId,
+                overrideData = draft.copy(config = draft.config.copy(enabled = true))
+            )
+            previewRes.onSuccess { merged ->
+                val check = overrideRepo.validateMergedWithMihomo(merged)
+                if (check.isSuccess) {
+                    _overrideState.update { it.copy(previewYaml = merged, previewLoading = false) }
+                    showToast(str(R.string.override_check_passed), ToastTone.SUCCESS)
+                } else {
+                    _overrideState.update { it.copy(previewYaml = merged, previewLoading = false) }
+                    showToast(check.exceptionOrNull()?.message ?: str(R.string.profile_err_validate), ToastTone.WARNING)
+                }
+            }.onFailure { err ->
+                _overrideState.update { it.copy(previewLoading = false) }
+                showToast(err.message ?: str(R.string.override_syntax_err), ToastTone.ERROR)
+            }
+        }
+    }
+
+    fun clearOverridePreview() {
+        _overrideState.update { it.copy(previewYaml = null, previewLoading = false) }
+    }
+
+    fun setAutoStartOnBoot(enabled: Boolean) {
+        if (_uiState.value.busy) return
+        viewModelScope.launch {
+            val res = repo.setManualMode(!enabled)
+            if (res.isSuccess) {
+                _uiState.update { it.copy(status = it.status.copy(manualMode = !enabled)) }
+                showToast(
+                    str(if (enabled) R.string.adv_autostart_on_toast else R.string.adv_autostart_off_toast),
+                    ToastTone.SUCCESS
+                )
+            } else {
+                showToast(res.exceptionOrNull()?.message ?: str(R.string.settings_save_failed), ToastTone.ERROR)
+            }
+        }
+    }
+
+    fun loadHotspotConfig() {
+        viewModelScope.launch {
+            repo.fetchHotspotConfig().onSuccess { cfg ->
+                _uiState.update { it.copy(hotspotConfig = cfg, hotspotLoaded = true) }
+            }
+        }
+    }
+
+    fun saveHotspotConfig(config: HotspotProxyConfig, restartAfter: Boolean) {
+        viewModelScope.launch {
+            val res = repo.saveHotspotConfig(config)
+            if (res.isSuccess) {
+                _uiState.update { it.copy(hotspotConfig = config, hotspotLoaded = true) }
+                if (restartAfter) {
+                    runInlineServiceToggle("restart", R.string.op_apply_settings)
+                } else {
+                    showToast(str(R.string.settings_saved), ToastTone.SUCCESS)
+                }
+            } else {
+                showToast(res.exceptionOrNull()?.message ?: str(R.string.settings_save_failed), ToastTone.ERROR)
+            }
+        }
+    }
+
+    fun runClearFakeIpCache() {
+        runServiceAction("clear-cache", R.string.op_clear_cache)
+    }
+
+    fun runDiagnostics() {
+        runServiceAction("diagnostics", R.string.op_diagnostics)
     }
 
     fun dismissOperationDialog() {

@@ -304,6 +304,8 @@
     <string name="tool_dashboard_desc">Open built-in Zashboard web console</string>
     <string name="tool_logs">Logs</string>
     <string name="tool_logs_desc">Runtime, core and network switch logs</string>
+    <string name="tool_advanced">Advanced</string>
+    <string name="tool_advanced_desc">Config overrides, QUIC, hotspot proxy, cgroup &amp; diagnostics</string>
 
     <string name="section_appearance">Appearance</string>
     <string name="theme_system">System</string>
@@ -407,6 +409,9 @@
     <string name="op_zashboard">Update Dashboard UI</string>
     <string name="op_apply_settings">Apply Settings &amp; Restart</string>
     <string name="op_apply_app_filter">Apply App Filter &amp; Restart</string>
+    <string name="op_clear_cache">Clear Fake-IP Cache</string>
+    <string name="op_check_config">Validate Config</string>
+    <string name="op_diagnostics">System Diagnostics</string>
     <string name="op_connecting">Running with Root…</string>
     <string name="op_show_log">Show details</string>
     <string name="op_hide_log">Hide details</string>
@@ -434,4 +439,137 @@
     <string name="err_save_app_filter_failed">Failed to save package.list.cfg</string>
     <string name="err_root_exec">Unable to execute Root command. Check Magisk / KernelSU / APatch permission.</string>
     <string name="logs_file_missing">Log file not found (%1$s)</string>
+
+    <!-- Advanced Settings & Config Override -->
+    <string name="title_advanced">Advanced</string>
+    <string name="adv_override_title">Mihomo Config Override</string>
+    <string name="adv_override_on_summary">Enabled · %1$d visual setting(s)%2$s</string>
+    <string name="adv_override_on_yaml_suffix"> + custom YAML</string>
+    <string name="adv_override_off_summary">Off · Uses subscription config as-is</string>
+    <string name="adv_override_open_btn">Configure Overrides</string>
+    <string name="adv_section_network">Network &amp; Proxy Internals</string>
+    <string name="adv_block_quic">Block App QUIC (UDP 443)</string>
+    <string name="adv_block_quic_desc">Forces browsers to TCP TLS on throttled UDP nodes (Mihomo itself is exempt)</string>
+    <string name="adv_autostart">Auto-start on boot</string>
+    <string name="adv_autostart_desc">Automatically start proxy after rebooting your device</string>
+    <string name="adv_autostart_on_toast">Auto-start on boot enabled</string>
+    <string name="adv_autostart_off_toast">Auto-start on boot disabled (manual mode)</string>
+    <string name="adv_hotspot_title">Hotspot &amp; Tethering Proxy</string>
+    <string name="adv_hotspot_on_summary">Enabled · %1$d interface(s)</string>
+    <string name="adv_hotspot_off_summary">Off · Hotspot devices bypass proxy</string>
+    <string name="adv_hotspot_sheet_desc">Forward traffic from hotspot / USB tethering devices through Mihomo (ap.list.cfg).</string>
+    <string name="adv_hotspot_enable_switch">Proxy hotspot / tethering clients</string>
+    <string name="adv_hotspot_allow_label">Allowed downstream interfaces</string>
+    <string name="adv_hotspot_ignore_label">Excluded outbound interfaces</string>
+    <string name="adv_hotspot_iface_hint">e.g. ap+, rndis+, wlan1</string>
+    <string name="adv_ports_title">Transparent Proxy Ports</string>
+    <string name="adv_ports_summary">TProxy %1$d · Redir %2$d</string>
+    <string name="adv_ports_tproxy">TProxy Port (1024–65535)</string>
+    <string name="adv_ports_redir">Redir Port (1024–65535)</string>
+    <string name="adv_ports_invalid">Ports must be between 1024 and 65535</string>
+    <string name="adv_section_schedule">Auto-Update Policy</string>
+    <string name="adv_interval_label">Update interval</string>
+    <string name="adv_interval_hours">%1$dh</string>
+    <string name="adv_wifi_only">Update on Wi-Fi only</string>
+    <string name="adv_wifi_only_desc">Avoid background downloads on cellular data</string>
+    <string name="adv_section_cgroup">Resource Limits (Cgroup)</string>
+    <string name="adv_cgroup_memcg">Memory limit (memcg)</string>
+    <string name="adv_cgroup_memcg_desc">Cap Mihomo RSS memory (e.g. 100M, 256M)</string>
+    <string name="adv_cgroup_cpuset">CPU affinity (cpuset)</string>
+    <string name="adv_cgroup_cpuset_desc">Pin Mihomo to specific CPU cores (e.g. 0-7, 4-7)</string>
+    <string name="adv_cgroup_blkio">I/O weight (blkio)</string>
+    <string name="adv_cgroup_blkio_desc">Limit disk I/O priority (default 900)</string>
+    <string name="adv_section_tools">Maintenance &amp; Diagnostics</string>
+    <string name="adv_clear_cache_btn">Clear Fake-IP Cache</string>
+    <string name="adv_check_config_btn">Validate Config</string>
+    <string name="adv_diagnostics_btn">Inspect Firewall &amp; Routing Status</string>
+
+    <!-- Override Editor -->
+    <string name="title_override_editor">Config Override</string>
+    <string name="override_master_title">Enable Override Layer</string>
+    <string name="override_master_desc">Auto-merged on every subscription update &amp; switch without touching snapshots</string>
+    <string name="override_tab_general">General</string>
+    <string name="override_tab_dns">DNS &amp; Sniff</string>
+    <string name="override_tab_rules">Rules</string>
+    <string name="override_tab_yaml">YAML</string>
+    <string name="override_tri_follow">Follow</string>
+    <string name="override_tri_on">On</string>
+    <string name="override_tri_off">Off</string>
+    <string name="override_sec_perf">Core &amp; Performance</string>
+    <string name="override_unified_delay">Unified Delay</string>
+    <string name="override_unified_delay_desc">Measure real HTTP response time instead of TCP handshake</string>
+    <string name="override_tcp_concurrent">TCP Concurrent</string>
+    <string name="override_tcp_concurrent_desc">Race parallel TCP connections across resolved IPs</string>
+    <string name="override_find_process">Process Matching (find-process-mode)</string>
+    <string name="override_fingerprint">Global TLS Fingerprint (uTLS)</string>
+    <string name="override_sec_geo">GeoData &amp; Persistence</string>
+    <string name="override_geodata_mode">GeoData Mode (.dat)</string>
+    <string name="override_geodata_mode_desc">Use GeoIP.dat &amp; GeoSite.dat instead of Country.mmdb</string>
+    <string name="override_geodata_loader">GeoData Memory Loader</string>
+    <string name="override_store_selected">Remember Selected Nodes</string>
+    <string name="override_store_selected_desc">Persist manual group selections across restarts</string>
+    <string name="override_store_fakeip">Persist Fake-IP Mapping</string>
+    <string name="override_store_fakeip_desc">Cache Fake-IP table in cache.db across restarts</string>
+    <string name="override_sec_tun">TUN Stack Override</string>
+    <string name="override_tun_stack">TUN Network Stack</string>
+    <string name="override_tun_strict">Strict Route</string>
+    <string name="override_tun_strict_desc">Prevent non-VPN leaks in TUN mode</string>
+    <string name="override_tun_mtu">TUN MTU (blank = follow)</string>
+    <string name="override_sec_misc">Misc &amp; Controller</string>
+    <string name="override_allow_lan">Allow LAN Connections</string>
+    <string name="override_log_level">Core Log Level</string>
+    <string name="override_keep_alive">TCP Keep-Alive (seconds, blank = follow)</string>
+    <string name="override_mixed_port">Mixed Proxy Port (blank = follow)</string>
+    <string name="override_ctrl_port">Controller Port (blank = follow)</string>
+    <string name="override_ctrl_secret">Controller Secret (blank = follow)</string>
+    <string name="override_sec_dns">DNS Override</string>
+    <string name="override_dns_mode">Enhanced DNS Mode</string>
+    <string name="override_dns_respect_rules">Respect Routing Rules</string>
+    <string name="override_dns_respect_rules_desc">Route DNS queries according to proxy rules</string>
+    <string name="override_dns_prefer_h3">Prefer HTTP/3 for DoH</string>
+    <string name="override_dns_use_hosts">Use Custom Hosts</string>
+    <string name="override_dns_cache_algo">DNS Cache Algorithm</string>
+    <string name="override_fakeip_filter">Append Fake-IP Filter (one domain per line)</string>
+    <string name="override_fakeip_presets">Quick add common bypasses</string>
+    <string name="override_dns_default_ns">default-nameserver (blank = follow)</string>
+    <string name="override_dns_ns">nameserver (blank = follow)</string>
+    <string name="override_dns_fallback">fallback (blank = follow)</string>
+    <string name="override_dns_fill_cn_doh">Fill CN DoH Preset</string>
+    <string name="override_sec_sniffer">Domain Sniffer (SNI / HTTP)</string>
+    <string name="override_sniffer_enable">Enable Sniffer</string>
+    <string name="override_sniffer_enable_desc">Inspect TLS/HTTP/QUIC domains for raw-IP traffic</string>
+    <string name="override_sniffer_force_dns">Force DNS Mapping</string>
+    <string name="override_sniffer_pure_ip">Parse Pure IP Connections</string>
+    <string name="override_sniffer_dest">Override Destination</string>
+    <string name="override_sniffer_skip">Skip Sniff Domains (one per line)</string>
+    <string name="override_rules_prepend">Prepend Rules (highest priority)</string>
+    <string name="override_rules_prepend_desc">Evaluated before all subscription rules</string>
+    <string name="override_rules_append">Append Rules (before MATCH)</string>
+    <string name="override_rules_append_desc">Inserted automatically right before the final MATCH rule</string>
+    <string name="override_rules_empty">No custom rules yet. Tap Add to create one.</string>
+    <string name="override_rule_add_title">Add Routing Rule</string>
+    <string name="override_rule_type">Match Type</string>
+    <string name="override_rule_value">Domain / IP / Process</string>
+    <string name="override_rule_policy">Target Action / Group</string>
+    <string name="override_rule_no_resolve">Add no-resolve (for IP rules)</string>
+    <string name="override_hosts_title">Custom Hosts</string>
+    <string name="override_hosts_desc">Map hostnames to fixed IPs (merged into hosts:)</string>
+    <string name="override_hosts_empty">No custom hosts configured</string>
+    <string name="override_host_domain">Domain (e.g. nas.local)</string>
+    <string name="override_host_ip">IP Address (e.g. 192.168.1.10)</string>
+    <string name="override_yaml_title">Custom Merge YAML (override.yaml)</string>
+    <string name="override_yaml_desc">Deep-merged with highest priority. Supports prepend-rules, append-rules, append-fake-ip-filter, dns, sniffer, tun, etc.</string>
+    <string name="override_yaml_template_btn">Insert Template</string>
+    <string name="override_yaml_placeholder"># Example:&#10;prepend-rules:&#10;  - DOMAIN-SUFFIX,example.com,DIRECT</string>
+    <string name="override_preview_btn">Validate &amp; Preview</string>
+    <string name="override_save_apply_btn">Save &amp; Apply</string>
+    <string name="override_preview_title">Merged Config Preview</string>
+    <string name="override_check_passed">mihomo -t validation passed</string>
+    <string name="override_syntax_err">Invalid override YAML syntax</string>
+    <string name="override_apply_failed">Failed to apply override; previous config kept</string>
+    <string name="override_applied_toast">Overrides saved and applied</string>
+    <string name="override_disabled_restored_toast">Overrides disabled; original config restored</string>
+    <string name="override_saved_only_toast">Overrides saved (will apply once a subscription is added)</string>
+    <string name="err_override_load_failed">Failed to load override settings</string>
+    <string name="err_override_save_failed">Failed to save override settings</string>
 </resources>

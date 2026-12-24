@@ -205,6 +205,8 @@ for script in \
   "${repo_dir}/clash_service.sh" \
   "${repo_dir}/uninstall.sh" \
   "${repo_dir}/build.sh" \
+  "${repo_dir}/clash/settings.ini" \
+  "${repo_dir}/clash/scripts/clash.env" \
   "${repo_dir}/clash/scripts/start.sh" \
   "${repo_dir}/clash/scripts/clash.iptables" \
   "${repo_dir}/clash/scripts/clash.service" \

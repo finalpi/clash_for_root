@@ -14,7 +14,7 @@
   - **代理策略组看板 & 专注选节点**：主路由链路面包屑、2 列策略组延迟健康度总览、点击弹出 88% 高度专注节点选择面板（单列完整节点名、子组下钻、一键测速、定位当前节点与顶部灵动悬浮提示）。
   - **实时流量请求监控**：通过 Mihomo `/connections` WebSocket 实时推送查看活跃与已关闭连接，支持按代理 / 直连 / 拦截筛选、按时间 / 实时网速 / 流量排序、查看完整转发链路与命中规则，以及单条/全部断开。
   - **多订阅管理与一键切换**：支持添加与管理多条远程/本地订阅，自动解析 `Subscription-Userinfo` 流量进度条与到期倒计时、`Content-Disposition` 自动命名、`mihomo -t` 校验通过后原子切换配置（失败自动回滚）。
-  - **精细分流与自动化**：图形化应用分流黑白名单（兼容双开/多用户 UID）、独立 Wi-Fi 名单规则页（当前连接置顶一键开关）、运行日志查看与内嵌 Zashboard 面板；模块刷入时自动安装（若刷入期受限则开机后自动补装）。
+  - **精细分流、自动化与高级覆写**：图形化应用分流黑白名单（兼容双开/多用户 UID）、独立 Wi-Fi 名单规则页（当前连接置顶一键开关）、专属「高级功能」页（拦截 App QUIC 且自动放行 Mihomo 自身的 Hysteria2/TUIC、热点共享代理、Cgroup 资源限制与诊断工具）、4 标签 **Mihomo 配置覆写编辑器**（三态通用/DNS/Sniffer/TUN 选项、可视化规则构建器且追加规则自动插入 `MATCH` 之前、自定义 Hosts、支持 `prepend-rules`/`append-rules` 的原始合并 YAML 与 `mihomo -t` 预览校验）、运行日志查看与内嵌 Zashboard 面板；模块刷入时自动安装（若刷入期受限则开机后自动补装）。
 - **内置模块 WebUI**：同时保留 KernelSU / APatch WebUI 控制台。
 - **多种代理模式**：支持 `tproxy`、`redirect`、`mixed`、`enhance`、`tun`。
 - **网络与防断网加固**：无损拦截 App IPv6 泄漏（保留 VoLTE 与 5G 464XLAT）、可配置 DNS 劫持（兼容 AdGuard Home 共存）、Doze 防休眠定时调度与缩进感知 YAML 自动规范化。
@@ -69,9 +69,9 @@
 ## 目录结构
 - 模块目录：`/data/adb/modules/clash_for_root`
 - 持久化数据与脚本：`/data/adb/clash`
-- 主配置文件：`/data/adb/clash/settings.ini`
+- 主配置文件：`/data/adb/clash/settings.ini`（纯 `key=value` 配置；运行时辅助函数已拆至 `/data/adb/clash/scripts/clash.env`）
 - Mihomo 内核：`/data/adb/clash/bin/mihomo`
-- Mihomo 配置与数据：`/data/adb/clash/mihomo/config.yaml`（面板位于 `dashboard/`，多订阅缓存位于 `profiles/`，Geo 文件位于该目录）
+- Mihomo 配置与数据：`/data/adb/clash/mihomo/config.yaml`（面板位于 `dashboard/`，多订阅缓存及覆写文件 `override-ui.json`/`override.yaml` 位于 `profiles/`，Geo 文件位于该目录）
 - 运行日志与状态：`/data/adb/clash/run`
 
 ## 代理模式

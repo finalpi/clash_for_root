@@ -68,6 +68,7 @@ jobs:
           fi
           cd android
           chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest --no-daemon
           ./gradlew :app:assembleRelease --no-daemon
           cd ..
           mkdir -p apk

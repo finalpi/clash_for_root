@@ -12,8 +12,8 @@ fwmark="16777216/16777216"
 table="2024"
 pref="100"
 ipv6_pref="101"
-# disable or enable QUIC using iptables rules. Note that this may cause some websites to become inaccessible.
-quic="enable"
+# disable or enable QUIC using iptables rules (configured in settings.ini; defaults to enable)
+quic="${quic:-enable}"
 dns_hijack="${dns_hijack:-enable}"
 mihomo_dns_forward="${dns_hijack}"
 fake_ip_range=""
@@ -640,11 +640,14 @@ start_tproxy() {
   ${iptables} -t mangle -A DIVERT -j ACCEPT
   [ "${network_mode}" = "enhance" ] || ${iptables} -t mangle -I PREROUTING -p tcp -m socket -j DIVERT
 
-  # Disable QUIC
+  # Disable app QUIC (UDP 443) safely while exempting Mihomo's own outbound UDP (Hysteria2/TUIC/DoQ)
   if [ "${quic}" = "disable" ]; then
-    ${iptables} -A OUTPUT -p udp --dport 443 -j REJECT
-    ${iptables} -A OUTPUT -p udp --dport 80 -j REJECT
-    [ "${iptables}" = "$IPV" ] && log Warning "Disabling QUIC"
+    ${iptables} -N CLASH_QUIC_BLOCK 2>/dev/null
+    ${iptables} -F CLASH_QUIC_BLOCK
+    ${iptables} -A CLASH_QUIC_BLOCK -m owner --uid-owner "${clash_user}" --gid-owner "${clash_group}" -j RETURN
+    ${iptables} -A CLASH_QUIC_BLOCK -p udp --dport 443 -j REJECT
+    ${iptables} -I OUTPUT -j CLASH_QUIC_BLOCK
+    [ "${iptables}" = "$IPV" ] && log Warning "Disabling app QUIC (UDP 443, Mihomo exempted)"
   fi
 
   if [ "${network_mode}" != "enhance" ]; then
@@ -761,6 +764,9 @@ stop_tproxy() {
   ${iptables} -t mangle -X DIVERT
 
   # flush QUIC
+  while ${iptables} -D OUTPUT -j CLASH_QUIC_BLOCK 2>/dev/null; do :; done
+  ${iptables} -F CLASH_QUIC_BLOCK 2>/dev/null
+  ${iptables} -X CLASH_QUIC_BLOCK 2>/dev/null
   while ${iptables} -D OUTPUT -p udp -m multiport --dport 443,80 -j REJECT 2>/dev/null; do :; done
   while ${iptables} -D OUTPUT -p udp --dport 443 -j REJECT 2>/dev/null; do :; done
   while ${iptables} -D OUTPUT -p udp --dport 80 -j REJECT 2>/dev/null; do :; done
@@ -1006,6 +1012,15 @@ else
       else
         log Error "Create iptables tun rules failed."
         forward -D >/dev/null 2>&1
+      fi
+
+      if [ "${quic}" = "disable" ]; then
+        ${iptables} -N CLASH_QUIC_BLOCK 2>/dev/null
+        ${iptables} -F CLASH_QUIC_BLOCK
+        ${iptables} -A CLASH_QUIC_BLOCK -m owner --uid-owner "${clash_user}" --gid-owner "${clash_group}" -j RETURN
+        ${iptables} -A CLASH_QUIC_BLOCK -p udp --dport 443 -j REJECT
+        ${iptables} -I OUTPUT -j CLASH_QUIC_BLOCK
+        log Warning "Disabling app QUIC (UDP 443, Mihomo exempted)"
       fi
 
       if [ "${ipv6}" = "true" ]; then

@@ -51,10 +51,12 @@ import com.finalpi.clashformagisk.ui.components.AppToastController
 import com.finalpi.clashformagisk.ui.components.LiveOperationBottomSheet
 import com.finalpi.clashformagisk.ui.components.LocalAppToastController
 import com.finalpi.clashformagisk.ui.components.RootFloatingToastOverlay
+import com.finalpi.clashformagisk.ui.screens.AdvancedScreen
 import com.finalpi.clashformagisk.ui.screens.AppFilterScreen
 import com.finalpi.clashformagisk.ui.screens.DashboardWebViewScreen
 import com.finalpi.clashformagisk.ui.screens.KernelManagementSheet
 import com.finalpi.clashformagisk.ui.screens.LogsScreen
+import com.finalpi.clashformagisk.ui.screens.OverrideEditorScreen
 import com.finalpi.clashformagisk.ui.screens.OverviewScreen
 import com.finalpi.clashformagisk.ui.screens.ProfilesScreen
 import com.finalpi.clashformagisk.ui.screens.ProxiesScreen
@@ -76,7 +78,9 @@ private enum class SubScreen {
     DASHBOARD,
     APP_FILTER,
     WIFI_RULES,
-    LOGS
+    LOGS,
+    ADVANCED,
+    OVERRIDE_EDITOR
 }
 
 class MainActivity : ComponentActivity() {
@@ -214,9 +218,13 @@ private fun ClashForMagiskApp(viewModel: MainViewModel) {
                 AnimatedContent(
                     targetState = subScreen,
                     transitionSpec = {
-                        if (targetState != SubScreen.NONE && initialState == SubScreen.NONE) {
+                        val isForward = (initialState == SubScreen.NONE && targetState != SubScreen.NONE) ||
+                            (initialState == SubScreen.ADVANCED && targetState == SubScreen.OVERRIDE_EDITOR)
+                        val isBackward = (initialState != SubScreen.NONE && targetState == SubScreen.NONE) ||
+                            (initialState == SubScreen.OVERRIDE_EDITOR && targetState == SubScreen.ADVANCED)
+                        if (isForward) {
                             AppMotion.sharedAxisX(forward = true, slideFraction = 0.14f, durationMillis = 300)
-                        } else if (targetState == SubScreen.NONE && initialState != SubScreen.NONE) {
+                        } else if (isBackward) {
                             AppMotion.sharedAxisX(forward = false, slideFraction = 0.14f, durationMillis = 280)
                         } else {
                             AppMotion.sharedAxisZ(forward = true, durationMillis = 240)
@@ -244,6 +252,31 @@ private fun ClashForMagiskApp(viewModel: MainViewModel) {
                         onRefresh = { viewModel.loadLogs() },
                         onShowMessage = viewModel::showMessage,
                         onBack = { subScreen = SubScreen.NONE }
+                    )
+                    SubScreen.ADVANCED -> AdvancedScreen(
+                        state = state,
+                        overrideStateFlow = viewModel.overrideState,
+                        onToggleOverrideEnabled = viewModel::toggleOverrideEnabled,
+                        onOpenOverrideEditor = { subScreen = SubScreen.OVERRIDE_EDITOR },
+                        onSaveSettings = viewModel::saveSettings,
+                        onSetAutoStartOnBoot = viewModel::setAutoStartOnBoot,
+                        onLoadHotspotConfig = viewModel::loadHotspotConfig,
+                        onSaveHotspotConfig = viewModel::saveHotspotConfig,
+                        onClearFakeIpCache = viewModel::runClearFakeIpCache,
+                        onCheckConfig = { viewModel.runToolAction("check", R.string.op_check_config) },
+                        onRunDiagnostics = viewModel::runDiagnostics,
+                        onShowToast = viewModel::showToast,
+                        onBack = { subScreen = SubScreen.NONE }
+                    )
+                    SubScreen.OVERRIDE_EDITOR -> OverrideEditorScreen(
+                        overrideStateFlow = viewModel.overrideState,
+                        proxyStateFlow = viewModel.proxyState,
+                        newRuleId = viewModel::newOverrideRuleId,
+                        onSaveAndApply = viewModel::saveAndApplyOverride,
+                        onPreviewMerged = viewModel::loadOverridePreview,
+                        onClearPreview = viewModel::clearOverridePreview,
+                        onShowMessage = viewModel::showMessage,
+                        onBack = { subScreen = SubScreen.ADVANCED }
                     )
                     SubScreen.NONE -> Scaffold(
                         containerColor = MaterialTheme.colorScheme.background,
@@ -412,7 +445,8 @@ private fun ClashForMagiskApp(viewModel: MainViewModel) {
                                         onOpenAppFilter = { subScreen = SubScreen.APP_FILTER },
                                         onOpenWifiRules = { subScreen = SubScreen.WIFI_RULES },
                                         onOpenLogs = { subScreen = SubScreen.LOGS },
-                                        onOpenDashboard = { subScreen = SubScreen.DASHBOARD }
+                                        onOpenDashboard = { subScreen = SubScreen.DASHBOARD },
+                                        onOpenAdvanced = { subScreen = SubScreen.ADVANCED }
                                     )
                                 }
                             }

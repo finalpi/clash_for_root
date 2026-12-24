@@ -216,7 +216,7 @@ restore_ini() {
   backup_ini="${source_dir}/settings.ini"
   target_ini="/data/adb/clash/settings.ini"
 
-  keys="tproxy_port redir_port network_mode ipv6 dns_hijack use_ghproxy mihomo_stable interva_update run_crontab update_geo renew update_subscription custom_rules_subs cgroup_memcg memcg_limit cgroup_cpuset allow_cpu cgroup_blkio weight enable_network_service_control use_module_on_wifi_disconnect use_module_on_wifi use_ssid_matching use_wifi_list_mode wifi_ssids_list inotify_log_enabled"
+  keys="tproxy_port redir_port network_mode ipv6 dns_hijack quic use_ghproxy mihomo_stable interva_update auto_update_interval auto_update_wifi_only run_crontab update_geo renew update_subscription custom_rules_subs cgroup_memcg memcg_limit cgroup_cpuset allow_cpu cgroup_blkio weight enable_network_service_control use_module_on_wifi_disconnect use_module_on_wifi use_ssid_matching use_wifi_list_mode wifi_ssids_list inotify_log_enabled"
   for key in ${keys}; do
     restore_key_pair "${backup_ini}" "${target_ini}" "${key}" ""
   done

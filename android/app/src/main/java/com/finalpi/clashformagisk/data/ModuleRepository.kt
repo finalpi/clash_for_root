@@ -14,6 +14,7 @@ class ModuleRepository(private val context: Context) {
         const val CLASH_TOOL = "/data/adb/clash/scripts/clash.tool"
         const val MIHOMO_CONFIG = "/data/adb/clash/mihomo/config.yaml"
         const val PACKAGE_LIST_CFG = "/data/adb/clash/package.list.cfg"
+        const val AP_LIST_CFG = "/data/adb/clash/ap.list.cfg"
     }
 
     val apiClient = MihomoApiClient(context)
@@ -47,7 +48,8 @@ class ModuleRepository(private val context: Context) {
                 configPath = pairs["config_path"].orEmpty().ifBlank { MIHOMO_CONFIG },
                 panelUrl = pairs["panel_url"].orEmpty().ifBlank { "http://127.0.0.1:9090/ui/" },
                 mihomoInstalled = mihomoInstalled,
-                hasValidConfig = hasValidConfig
+                hasValidConfig = hasValidConfig,
+                manualMode = pairs["manual_mode"] == "true"
             )
         )
     }
@@ -59,11 +61,16 @@ class ModuleRepository(private val context: Context) {
         return Result.success(
             ModuleSettings(
                 networkMode = p["network_mode"].orEmpty().ifBlank { "tproxy" },
+                tproxyPort = p["tproxy_port"]?.toIntOrNull()?.takeIf { it in 1024..65535 } ?: 9898,
+                redirPort = p["redir_port"]?.toIntOrNull()?.takeIf { it in 1024..65535 } ?: 9797,
                 ipv6 = p["ipv6"] == "true",
                 dnsHijack = p["dns_hijack"] != "disable",
+                quicEnabled = p["quic"] != "disable",
                 renew = p["renew"] == "true",
                 updateSubscription = p["update_subscription"] == "true",
                 runCrontab = p["run_crontab"] == "true",
+                autoUpdateIntervalHours = p["auto_update_interval"]?.toIntOrNull()?.takeIf { it in listOf(6, 12, 24) } ?: 6,
+                autoUpdateWifiOnly = p["auto_update_wifi_only"] == "true",
                 customRulesSubs = p["custom_rules_subs"] == "true",
                 enableNetworkServiceControl = p["enable_network_service_control"] == "true",
                 useModuleOnWifiDisconnect = p["use_module_on_wifi_disconnect"] != "false",
@@ -72,6 +79,12 @@ class ModuleRepository(private val context: Context) {
                 useWifiListMode = p["use_wifi_list_mode"].orEmpty().ifBlank { "blacklist" },
                 useGhproxy = p["use_ghproxy"] == "true",
                 mihomoStable = p["mihomo_stable"] != "disable",
+                cgroupMemcg = p["cgroup_memcg"] == "true",
+                memcgLimit = p["memcg_limit"].orEmpty().ifBlank { "100M" },
+                cgroupCpuset = p["cgroup_cpuset"] == "true",
+                allowCpu = p["allow_cpu"].orEmpty().ifBlank { "0-7" },
+                cgroupBlkio = p["cgroup_blkio"] == "true",
+                blkioWeight = p["weight"].orEmpty().ifBlank { "900" },
                 subscriptionUrls = p["subscription_urls"].orEmpty()
                     .lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList(),
                 wifiSsids = p["wifi_ssids"].orEmpty()
@@ -171,11 +184,16 @@ class ModuleRepository(private val context: Context) {
         }
 
         maybeSet("network_mode", settings.networkMode, previous?.networkMode)
+        maybeSet("tproxy_port", settings.tproxyPort.toString(), previous?.tproxyPort?.toString())
+        maybeSet("redir_port", settings.redirPort.toString(), previous?.redirPort?.toString())
         maybeSet("ipv6", settings.ipv6.toString(), previous?.ipv6?.toString())
         maybeSet("dns_hijack", if (settings.dnsHijack) "enable" else "disable", previous?.let { if (it.dnsHijack) "enable" else "disable" })
+        maybeSet("quic", if (settings.quicEnabled) "enable" else "disable", previous?.let { if (it.quicEnabled) "enable" else "disable" })
         maybeSet("renew", settings.renew.toString(), previous?.renew?.toString())
         maybeSet("update_subscription", settings.updateSubscription.toString(), previous?.updateSubscription?.toString())
         maybeSet("run_crontab", settings.runCrontab.toString(), previous?.runCrontab?.toString())
+        maybeSet("auto_update_interval", settings.autoUpdateIntervalHours.toString(), previous?.autoUpdateIntervalHours?.toString())
+        maybeSet("auto_update_wifi_only", settings.autoUpdateWifiOnly.toString(), previous?.autoUpdateWifiOnly?.toString())
         maybeSet("custom_rules_subs", settings.customRulesSubs.toString(), previous?.customRulesSubs?.toString())
         maybeSet("enable_network_service_control", settings.enableNetworkServiceControl.toString(), previous?.enableNetworkServiceControl?.toString())
         maybeSet("use_module_on_wifi_disconnect", settings.useModuleOnWifiDisconnect.toString(), previous?.useModuleOnWifiDisconnect?.toString())
@@ -184,6 +202,12 @@ class ModuleRepository(private val context: Context) {
         maybeSet("use_wifi_list_mode", settings.useWifiListMode, previous?.useWifiListMode)
         maybeSet("use_ghproxy", settings.useGhproxy.toString(), previous?.useGhproxy?.toString())
         maybeSet("mihomo_stable", if (settings.mihomoStable) "enable" else "disable", previous?.let { if (it.mihomoStable) "enable" else "disable" })
+        maybeSet("cgroup_memcg", settings.cgroupMemcg.toString(), previous?.cgroupMemcg?.toString())
+        maybeSet("memcg_limit", settings.memcgLimit, previous?.memcgLimit)
+        maybeSet("cgroup_cpuset", settings.cgroupCpuset.toString(), previous?.cgroupCpuset?.toString())
+        maybeSet("allow_cpu", settings.allowCpu, previous?.allowCpu)
+        maybeSet("cgroup_blkio", settings.cgroupBlkio.toString(), previous?.cgroupBlkio?.toString())
+        maybeSet("weight", settings.blkioWeight, previous?.blkioWeight)
 
         if (previous == null || settings.subscriptionUrls != previous.subscriptionUrls) {
             val subArg = if (settings.subscriptionUrls.isEmpty()) "''"
@@ -199,6 +223,54 @@ class ModuleRepository(private val context: Context) {
         if (cmds.isEmpty()) return Result.success(Unit)
         val batch = "set -e\n" + cmds.joinToString("\n")
         val res = RootShell.exec(batch, rootError())
+        return if (res.isSuccess) Result.success(Unit)
+        else Result.failure(IllegalStateException(res.combinedOutput.ifBlank { context.getString(R.string.settings_save_failed) }))
+    }
+
+    suspend fun setManualMode(manual: Boolean): Result<Unit> {
+        val res = RootShell.exec("$WEBUI_SERVICE set-manual $manual", rootError())
+        return if (res.isSuccess) Result.success(Unit)
+        else Result.failure(IllegalStateException(res.combinedOutput.ifBlank { context.getString(R.string.settings_save_failed) }))
+    }
+
+    suspend fun fetchHotspotConfig(): Result<HotspotProxyConfig> {
+        val res = RootShell.exec("if [ -f \"$AP_LIST_CFG\" ]; then cat \"$AP_LIST_CFG\"; fi", rootError())
+        if (!res.isSuccess) return Result.failure(IllegalStateException(res.combinedOutput.ifBlank { context.getString(R.string.settings_save_failed) }))
+        val allows = LinkedHashSet<String>()
+        val ignores = LinkedHashSet<String>()
+        res.stdout.lineSequence().forEach { raw ->
+            val line = raw.substringBefore('#').trim()
+            if (line.startsWith("allow ")) {
+                val iface = line.removePrefix("allow ").trim()
+                if (iface.isNotEmpty()) allows.add(iface)
+            } else if (line.startsWith("ignore ")) {
+                val iface = line.removePrefix("ignore ").trim()
+                if (iface.isNotEmpty()) ignores.add(iface)
+            }
+        }
+        return Result.success(
+            HotspotProxyConfig(
+                allowInterfaces = allows.toList(),
+                ignoreInterfaces = ignores.toList()
+            )
+        )
+    }
+
+    suspend fun saveHotspotConfig(config: HotspotProxyConfig): Result<Unit> {
+        val content = buildString {
+            appendLine("# Managed by Clash for Root app")
+            appendLine("# Allow hotspot / downstream tethering interfaces")
+            config.allowInterfaces.map { it.trim() }.filter { it.isNotEmpty() }.distinct().forEach {
+                appendLine("allow $it")
+            }
+            appendLine("# Ignore specific outbound interfaces")
+            config.ignoreInterfaces.map { it.trim() }.filter { it.isNotEmpty() }.distinct().forEach {
+                appendLine("ignore $it")
+            }
+        }
+        val b64 = RootShell.encodeBase64(content)
+        val cmd = "printf '%s' '$b64' | busybox base64 -d > \"$AP_LIST_CFG\" && chmod 0644 \"$AP_LIST_CFG\""
+        val res = RootShell.exec(cmd, rootError())
         return if (res.isSuccess) Result.success(Unit)
         else Result.failure(IllegalStateException(res.combinedOutput.ifBlank { context.getString(R.string.settings_save_failed) }))
     }

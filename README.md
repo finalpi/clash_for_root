@@ -14,7 +14,7 @@ A **Mihomo (Clash.Meta)** transparent proxy module for rooted Android devices, s
   - **Strategy Group Board & Focus Node Picker**: Featured primary routing chain breadcrumbs, 2-column group latency health overview, and an 88%-height Focus Node Picker sheet with full-width node names, nested sub-group drill-down, one-tap speedtest, locate-active, and Dynamic Floating Pill Toast feedback.
   - **Live Proxy Traffic Requests Monitor**: Inspect real-time active and closed connections via Mihomo `/connections` WebSocket streaming, filter by `Active / Closed / All` and `Proxy / Direct / Reject`, sort by time / live speed / traffic, inspect full routing chains & matched rules, and close connections individually or in bulk.
   - **Multi-Subscription Manager & One-Tap Switching**: Manage multiple remote/local Mihomo profiles with automatic `Subscription-Userinfo` traffic quota bars & expiry countdowns, `Content-Disposition` auto-naming, `mihomo -t` validation before activation, and automatic rollback on failure.
-  - **Fine-Grained Filtering & Automation**: Visual per-app blacklist/whitelist (`package.list.cfg`, including dual-app/secondary users), dedicated Wi-Fi SSID Rules screen (connected Wi-Fi pinned at top with 1-tap toggle), live runtime/core/network logs, and embedded Zashboard WebUI.
+  - **Fine-Grained Filtering, Automation & Advanced Overrides**: Visual per-app blacklist/whitelist (`package.list.cfg`, including dual-app/secondary users), dedicated Wi-Fi SSID Rules screen (connected Wi-Fi pinned at top with 1-tap toggle), dedicated **Advanced** settings (Block App QUIC with Hysteria2/TUIC UID exemption, Hotspot/Tethering proxy, Cgroup limits, diagnostics), and a 4-tab **Mihomo Config Override Editor** (tri-state General/DNS/Sniffer/TUN options, Guided Rule Builder with smart pre-`MATCH` append, Custom Hosts, raw merge YAML with `prepend-rules`/`append-rules`, and `mihomo -t` live preview), plus live logs and embedded Zashboard WebUI.
 - **Built-in Module WebUI**: Retains the lightweight KernelSU / APatch WebUI console.
 - **Multiple Proxy Modes**: Supports `tproxy`, `redirect`, `mixed`, `enhance`, and `tun`.
 - **Network & Anti-Disconnect Hardening**: Safe non-destructive IPv6 app-leak blocking (preserves VoLTE/IMS & 5G 464XLAT), configurable DNS hijacking (AdGuard Home coexistence), Doze-resilient scheduled updates, and indentation-aware YAML normalization.
@@ -69,9 +69,9 @@ During installation, 2 bilingual volume-key prompts let you enable the `ghfast.t
 ## Directory Layout
 - Module directory: `/data/adb/modules/clash_for_root`
 - Persistent data & scripts: `/data/adb/clash`
-- Main module settings: `/data/adb/clash/settings.ini`
+- Main module settings: `/data/adb/clash/settings.ini` (pure `key=value`; runtime helpers live in `/data/adb/clash/scripts/clash.env`)
 - Mihomo binary: `/data/adb/clash/bin/mihomo`
-- Mihomo config & assets: `/data/adb/clash/mihomo/config.yaml` (`dashboard/` for WebUI, `profiles/` for multi-subscriptions, GeoX files in the same directory)
+- Mihomo config & assets: `/data/adb/clash/mihomo/config.yaml` (`dashboard/` for WebUI, `profiles/` for multi-subscriptions & `override-ui.json`/`override.yaml`, GeoX files in the same directory)
 - Runtime logs & PID state: `/data/adb/clash/run`
 
 ## Proxy Modes

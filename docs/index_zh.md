@@ -32,9 +32,9 @@ su -c /data/adb/clash/scripts/clash.tool all
 ## ⚙️ 常用配置
 
 ### 核心文件位置
-- 主配置：`/data/adb/clash/settings.ini`
+- 主配置：`/data/adb/clash/settings.ini`（已精简为纯 `key=value` 配置，运行时函数与列表解析位于 `/data/adb/clash/scripts/clash.env`）
 - Mihomo 内核：`/data/adb/clash/bin/mihomo`
-- Mihomo 配置：`/data/adb/clash/mihomo/config.yaml`
+- Mihomo 配置：`/data/adb/clash/mihomo/config.yaml`（原始订阅快照与高级覆写 `override-ui.json` / `override.yaml` 位于 `/data/adb/clash/mihomo/profiles/`）
 - 运行日志：`/data/adb/clash/run/runs.log`、`/data/adb/clash/run/mihomo.log`
 
 ### 代理模式（`network_mode`）
@@ -60,12 +60,16 @@ su -c /data/adb/clash/scripts/clash.tool all
 - `use_module_on_wifi_disconnect` / `use_module_on_wifi`：移动网络与 Wi-Fi 下的开关策略。
 - `use_ssid_matching`、`use_wifi_list_mode`（`blacklist` / `whitelist`）、`wifi_ssids_list`：按 Wi-Fi SSID 规则自动开关。
 
-### 定时更新（Crontab）
-在 `settings.ini` 中将 `run_crontab="true"`，并按需开启 `update_geo="true"`、`update_subscription="true"`，通过 `interva_update` 设置 cron 表达式（默认 `0 0,6,12,18 * * *`）。也可在 `/data/adb/clash/crontab.cfg` 中追加自定义计划任务：
+### 定时更新与高级功能
+可在配套 App「设置 → 高级功能」中直接图形化管理以下高级选项（也可在 `settings.ini` 中手动配置）：
+- **Mihomo 配置覆写**：支持三态（跟随订阅 / 开启 / 关闭）全局覆写通用参数、DNS、嗅探、TUN、自定义规则（前置或智能插入 `MATCH` 之前）、Custom Hosts 及 `override.yaml`（支持 `prepend-rules`/`append-rules` 等语法）；订阅手动更新与后台定时更新会自动重新合并并通过 `mihomo -t` 校验。
+- **拦截 App QUIC（`quic`）**：默认在 TProxy 与 TUN 模式下丢弃普通应用的 UDP 443 流量以强制回退 TCP，同时豁免 Mihomo 自身 UID/GID，确保 Hysteria2 / TUIC / DoQ 节点正常工作。
+- **定时更新策略**：支持在 App 中设置 `auto_update_interval`（`6`/`12`/`24` 小时）与 `auto_update_wifi_only`（仅 Wi-Fi 更新），同时兼容 `settings.ini` 的 `run_crontab`、`update_geo`、`update_subscription`、`interva_update` 与 `/data/adb/clash/crontab.cfg`：
 ```shell
 su -c /data/adb/clash/scripts/clash.service cron
 su -c /data/adb/clash/scripts/clash.service kcron
 ```
+- **Cgroup 资源限制与诊断**：支持通过 App 配置内存上限（`cgroup_memcg` / `memcg_limit`）、CPU 绑定（`cgroup_cpuset` / `allow_cpu`）与磁盘 I/O 权重（`cgroup_blkio` / `weight`），以及一键清理运行缓存和生成诊断报告。
 
 ## ▶️ 手动启停与快捷命令
 创建 `/data/adb/clash/manual` 可关闭开机自启与管理器开关联动，改由手动控制：

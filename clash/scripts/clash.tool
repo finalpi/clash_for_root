@@ -741,34 +741,6 @@ cgroup_cpuset() {
   return 1
 }
 
-bond0() {
-  sysctl -w net.ipv4.tcp_low_latency=0 >/dev/null 2>&1
-  log Debug "tcp low latency: 0"
-
-  for dev in /sys/class/net/wlan*; do [ -e "$dev" ] && ip link set dev "$(basename "$dev")" txqueuelen 3000; done
-  log Debug "wlan* txqueuelen: 3000"
-
-  for txqueuelen in /sys/class/net/rmnet_data*; do [ -e "$txqueuelen" ] && ip link set dev "$(basename "$txqueuelen")" txqueuelen 1000; done
-  log Debug "rmnet_data* txqueuelen: 1000"
-
-  for mtu in /sys/class/net/rmnet_data*; do [ -e "$mtu" ] && ip link set dev "$(basename "$mtu")" mtu 1500; done
-  log Debug "rmnet_data* mtu: 1500"
-}
-
-bond1() {
-  sysctl -w net.ipv4.tcp_low_latency=1 >/dev/null 2>&1
-  log Debug "tcp low latency: 1"
-
-  for dev in /sys/class/net/wlan*; do [ -e "$dev" ] && ip link set dev "$(basename "$dev")" txqueuelen 4000; done
-  log Debug "wlan* txqueuelen: 4000"
-
-  for txqueuelen in /sys/class/net/rmnet_data*; do [ -e "$txqueuelen" ] && ip link set dev "$(basename "$txqueuelen")" txqueuelen 2000; done
-  log Debug "rmnet_data* txqueuelen: 2000"
-
-  for mtu in /sys/class/net/rmnet_data*; do [ -e "$mtu" ] && ip link set dev "$(basename "$mtu")" mtu 9000; done
-  log Debug "rmnet_data* mtu: 9000"
-}
-
 case "$1" in
   check)
     check
@@ -788,9 +760,6 @@ case "$1" in
         cgroup_blkio "${clash_pid}" "${weight}"
         ;;
     esac
-    ;;
-  bond0|bond1)
-    "$1"
     ;;
   geosub)
     upgeox
@@ -841,7 +810,6 @@ case "$1" in
     echo "  memcg       - Apply memory cgroup limit to process"
     echo "  cpuset      - Apply CPU core affinity to process"
     echo "  blkio       - Apply I/O weight limit to process"
-    echo "  bond0|bond1 - Run network tuning functions"
     echo "  geosub      - Update subscription and GeoX files, then reload if running"
     echo "  geox        - Update GeoX database, then reload if running"
     echo "  subs        - Update Mihomo subscription, then reload if running"

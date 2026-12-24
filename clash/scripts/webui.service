@@ -1,5 +1,6 @@
 #!/system/bin/sh
 
+scripts_dir="${0%/*}"
 control_clash_dir="${CLASH_DIR:-/data/adb/clash}"
 clash_shell="${CLASH_SHELL:-/system/bin/sh}"
 settings_path="${control_clash_dir}/settings.ini"
@@ -71,6 +72,9 @@ read_status() {
     case "${port}" in ''|*[!0-9]*) ;; *) panel_url="http://127.0.0.1:${port}/ui/" ;; esac
   fi
 
+  manual_mode="false"
+  [ -f "${control_clash_dir}/manual" ] && manual_mode="true"
+
   emit running "${running}"
   emit pid "${pid}"
   emit uptime "${uptime}"
@@ -81,15 +85,21 @@ read_status() {
   emit panel_url "${panel_url}"
   emit mihomo_installed "${mihomo_installed}"
   emit has_valid_config "${has_valid_config}"
+  emit manual_mode "${manual_mode}"
 }
 
 read_settings() {
   emit network_mode "${network_mode}"
+  emit tproxy_port "${tproxy_port:-9898}"
+  emit redir_port "${redir_port:-9797}"
   emit ipv6 "${ipv6}"
   emit dns_hijack "${dns_hijack:-enable}"
+  emit quic "${quic:-enable}"
   emit renew "${renew}"
   emit update_subscription "${update_subscription}"
   emit run_crontab "${run_crontab}"
+  emit auto_update_interval "${auto_update_interval:-6}"
+  emit auto_update_wifi_only "${auto_update_wifi_only:-false}"
   emit custom_rules_subs "${custom_rules_subs}"
   emit enable_network_service_control "${enable_network_service_control}"
   emit use_module_on_wifi_disconnect "${use_module_on_wifi_disconnect}"
@@ -98,6 +108,12 @@ read_settings() {
   emit use_wifi_list_mode "${use_wifi_list_mode}"
   emit use_ghproxy "${use_ghproxy:-false}"
   emit mihomo_stable "${mihomo_stable:-enable}"
+  emit cgroup_memcg "${cgroup_memcg:-false}"
+  emit memcg_limit "${memcg_limit:-100M}"
+  emit cgroup_cpuset "${cgroup_cpuset:-false}"
+  emit allow_cpu "${allow_cpu:-0-7}"
+  emit cgroup_blkio "${cgroup_blkio:-false}"
+  emit weight "${weight:-900}"
   urls=""
   for url in "${subscription_url_mihomo[@]}"; do
     [ -n "${urls}" ] && urls="${urls}
@@ -220,10 +236,27 @@ set_value() {
   decoded="$(decode_value "$2")" || fail "invalid value encoding"
   case "${key}" in
     network_mode) case "${decoded}" in tproxy|redirect|mixed|enhance|tun) ;; *) fail "unsupported network mode" ;; esac ;;
-    ipv6|renew|update_subscription|run_crontab|custom_rules_subs|enable_network_service_control|use_module_on_wifi_disconnect|use_module_on_wifi|use_ssid_matching|use_ghproxy) case "${decoded}" in true|false) ;; *) fail "boolean value required" ;; esac ;;
+    tproxy_port|redir_port)
+      case "${decoded}" in
+        ''|*[!0-9]*) fail "port must be a number" ;;
+        *) [ "${decoded}" -ge 1024 ] && [ "${decoded}" -le 65535 ] || fail "port must be between 1024 and 65535" ;;
+      esac
+      ;;
+    auto_update_interval) case "${decoded}" in 6|12|24) ;; *) fail "unsupported update interval" ;; esac ;;
+    ipv6|renew|update_subscription|run_crontab|auto_update_wifi_only|custom_rules_subs|enable_network_service_control|use_module_on_wifi_disconnect|use_module_on_wifi|use_ssid_matching|use_ghproxy|cgroup_memcg|cgroup_cpuset|cgroup_blkio) case "${decoded}" in true|false) ;; *) fail "boolean value required" ;; esac ;;
     mihomo_stable) case "${decoded}" in enable|disable) ;; *) fail "unsupported mihomo channel value" ;; esac ;;
     dns_hijack) case "${decoded}" in enable|disable) ;; *) fail "unsupported dns_hijack value" ;; esac ;;
+    quic) case "${decoded}" in enable|disable) ;; *) fail "unsupported quic value" ;; esac ;;
     use_wifi_list_mode) case "${decoded}" in blacklist|whitelist) ;; *) fail "unsupported SSID list mode" ;; esac ;;
+    memcg_limit)
+      printf '%s' "${decoded}" | grep -Eq '^[0-9]+[KkMmGg]?$' || fail "invalid memcg_limit format"
+      ;;
+    allow_cpu)
+      [ -z "${decoded}" ] || printf '%s' "${decoded}" | grep -Eq '^[0-9]+([,-][0-9]+)*$' || fail "invalid allow_cpu format"
+      ;;
+    weight)
+      [ -z "${decoded}" ] || printf '%s' "${decoded}" | grep -Eq '^[0-9]+$' || fail "invalid blkio weight"
+      ;;
     *) fail "setting is not editable" ;;
   esac
   replace_line "${key}" "\"${decoded}\"" || fail "failed to update settings.ini"
@@ -372,6 +405,55 @@ run_service_action() {
   esac
 }
 
+set_manual_mode() {
+  case "$1" in
+    true) : > "${control_clash_dir}/manual" && echo "Manual mode enabled (auto-start disabled)" ;;
+    false) rm -f "${control_clash_dir}/manual" && echo "Auto-start on boot enabled" ;;
+    *) fail "manual mode must be true or false" ;;
+  esac
+}
+
+clear_fakeip_cache() {
+  load_settings
+  cache_file="${control_clash_dir}/mihomo/cache.db"
+  if [ -f "${cache_file}" ]; then
+    rm -f "${cache_file}" && echo "Removed ${cache_file}"
+  else
+    echo "Cache file already clean (${cache_file})"
+  fi
+  if busybox pidof "${bin_name}" >/dev/null 2>&1; then
+    echo "Restarting ${bin_name} to rebuild clean cache..."
+    "${control_scripts_dir}/clash.service" restart
+  fi
+}
+
+run_diagnostics() {
+  load_settings
+  echo "=== Mihomo Core ==="
+  if [ -x "${bin_path}" ]; then
+    "${bin_path}" -v 2>&1
+    echo ""
+    echo "=== Config Validation (mihomo -t) ==="
+    "${bin_path}" -t -d "${control_clash_dir}/mihomo" -f "${mihomo_config}" 2>&1 || true
+  else
+    echo "Mihomo binary not installed at ${bin_path}"
+  fi
+  echo ""
+  echo "=== Runtime Status ==="
+  pid="$(busybox pidof "${bin_name}" 2>/dev/null | busybox awk '{print $1}')"
+  echo "PID: ${pid:-stopped} | Mode: ${network_mode} | IPv6: ${ipv6} | DNS Hijack: ${dns_hijack:-enable} | QUIC: ${quic:-enable}"
+  echo "Auto-start on boot: $([ -f "${control_clash_dir}/manual" ] && echo disabled || echo enabled)"
+  echo ""
+  echo "=== IP Policy Rules (IPv4) ==="
+  ip rule show 2>&1 | head -n 20 || true
+  echo ""
+  echo "=== iptables CLASH Chains ==="
+  iptables -t mangle -S PREROUTING 2>/dev/null | grep -iE 'CLASH|DIVERT' || echo "(no mangle PREROUTING rules)"
+  iptables -t nat -S OUTPUT 2>/dev/null | grep -iE 'CLASH|198\.18' || echo "(no nat OUTPUT rules)"
+  iptables -S OUTPUT 2>/dev/null | grep -iE 'CLASH' || true
+  ip6tables -S OUTPUT 2>/dev/null | grep -iE 'CLASH' || true
+}
+
 read_config() {
   [ -f "${mihomo_config}" ] || fail "configuration file not found"
   cat "${mihomo_config}"
@@ -386,9 +468,12 @@ case "$1" in
   set) set_value "$2" "$3" ;;
   set-subscriptions) set_subscriptions "$2" ;;
   set-ssids) set_ssids "$2" ;;
+  set-manual) set_manual_mode "$2" ;;
+  clear-cache) clear_fakeip_cache ;;
+  diagnostics) run_diagnostics ;;
   saved-ssids) read_saved_ssids ;;
   start|stop|restart|subscription|update-kernel) run_service_action "$1" ;;
   config) load_settings; read_config ;;
   logs) load_settings; [ -f "${clash_log}" ] && tail -n 240 "${clash_log}" || echo "No runtime log found." ;;
-  *) fail "Usage: $0 {status|settings|traffic|latency|kernel-info|saved-ssids|set|set-subscriptions|set-ssids|start|stop|restart|subscription|update-kernel|config|logs}" ;;
+  *) fail "Usage: $0 {status|settings|traffic|latency|kernel-info|saved-ssids|set|set-subscriptions|set-ssids|set-manual|clear-cache|diagnostics|start|stop|restart|subscription|update-kernel|config|logs}" ;;
 esac

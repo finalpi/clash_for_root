@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
@@ -111,7 +112,8 @@ fun SettingsScreen(
     onOpenAppFilter: () -> Unit,
     onOpenWifiRules: () -> Unit,
     onOpenLogs: () -> Unit,
-    onOpenDashboard: () -> Unit
+    onOpenDashboard: () -> Unit,
+    onOpenAdvanced: () -> Unit
 ) {
     // Only network core settings (networkMode / ipv6 / dnsHijack) require Mihomo rule reload.
     // Appearance & Wi-Fi automation save immediately with zero restart needed!
@@ -179,6 +181,14 @@ fun SettingsScreen(
                         title = stringResource(R.string.tool_logs),
                         subtitle = stringResource(R.string.tool_logs_desc),
                         onClick = onOpenLogs
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                    ToolEntryRow(
+                        icon = Icons.Rounded.AutoFixHigh,
+                        iconTint = MaterialTheme.colorScheme.tertiary,
+                        title = stringResource(R.string.tool_advanced),
+                        subtitle = stringResource(R.string.tool_advanced_desc),
+                        onClick = onOpenAdvanced
                     )
                 }
             }

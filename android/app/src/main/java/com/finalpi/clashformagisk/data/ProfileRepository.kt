@@ -308,25 +308,144 @@ class ProfileRepository(private val context: Context) {
     }
 
     /**
-     * Atomically installs `<id>.yaml` into `/data/adb/clash/mihomo/config.yaml`,
-     * clears `cache.db` if `fake-ip-range` changed, restarts Mihomo safely with rollback on failure,
-     * and syncs `subscription_url_mihomo` in `settings.ini` for CLI/Cron parity.
+     * Atomically installs `<id>.yaml` (merged with [overrideData] when enabled) into
+     * `/data/adb/clash/mihomo/config.yaml`, clears `cache.db` if `fake-ip-range` changed,
+     * validates with `mihomo -t`, restarts Mihomo safely with rollback on failure,
+     * and syncs `subscription_url_mihomo` in `settings.ini` for CLI parity.
+     * The untouched raw subscription snapshot `<id>.yaml` is never mutated.
      */
-    suspend fun activateProfile(profile: SubscriptionProfile, mihomoRunning: Boolean): Result<Unit> {
+    suspend fun activateProfile(
+        profile: SubscriptionProfile,
+        mihomoRunning: Boolean,
+        overrideData: OverrideStoreData = OverrideStoreData()
+    ): Result<Unit> {
         val safeId = sanitizeId(profile.id)
         val srcYaml = "$PROFILES_DIR/$safeId.yaml"
-        val restartFlag = if (mihomoRunning) "1" else "0"
 
+        val shouldMerge = overrideData.config.enabled &&
+            (overrideData.config.activeFieldCount > 0 || overrideData.hasCustomYaml)
+
+        val installResult = if (shouldMerge) {
+            val baseText = readProfileYaml(profile.id).getOrElse {
+                return Result.failure(it)
+            }
+            val merged = YamlOverrideEngine.merge(baseText, overrideData.config, overrideData.rawYaml)
+                .getOrElse { return Result.failure(it) }
+            installYamlContentAtomically(merged, mihomoRunning)
+        } else {
+            installYamlFileAtomically(srcYaml, mihomoRunning)
+        }
+
+        if (installResult.isFailure) return installResult
+
+        // Sync active subscription URL into settings.ini so CLI tools stay aligned
+        if (!profile.isLocal && profile.url.isNotBlank()) {
+            val arg = RootShell.encodeBase64(profile.url)
+            RootShell.exec("$WEBUI_SERVICE set-subscriptions $arg")
+        }
+
+        return Result.success(Unit)
+    }
+
+    /**
+     * Re-applies [overrideData] onto the active profile snapshot (or a preserved local base snapshot)
+     * and atomically updates `/data/adb/clash/mihomo/config.yaml`.
+     */
+    suspend fun reapplyOverride(
+        activeProfile: SubscriptionProfile?,
+        mihomoRunning: Boolean,
+        overrideData: OverrideStoreData
+    ): Result<Unit> {
+        if (activeProfile != null && activeProfile.hasLocalFile) {
+            return activateProfile(activeProfile, mihomoRunning, overrideData)
+        }
+        val baseSnapshot = "$PROFILES_DIR/local_base.yaml"
+        val ensureRes = RootShell.exec(
+            """
+            mkdir -p "$PROFILES_DIR"
+            if [ ! -s "$baseSnapshot" ] && [ -s "$MIHOMO_CONFIG" ]; then
+              cp -p "$MIHOMO_CONFIG" "$baseSnapshot" && chmod 0644 "$baseSnapshot"
+            fi
+            [ -s "$baseSnapshot" ]
+            """.trimIndent(),
+            rootError()
+        )
+        if (!ensureRes.isSuccess) {
+            return Result.failure(IllegalStateException(context.getString(R.string.err_read_config_failed)))
+        }
+        val shouldMerge = overrideData.config.enabled &&
+            (overrideData.config.activeFieldCount > 0 || overrideData.hasCustomYaml)
+        return if (shouldMerge) {
+            val rawBase = RootShell.exec("""cat "$baseSnapshot"""", rootError())
+            if (!rawBase.isSuccess) return Result.failure(IllegalStateException(context.getString(R.string.err_read_config_failed)))
+            val merged = YamlOverrideEngine.merge(rawBase.stdout, overrideData.config, overrideData.rawYaml)
+                .getOrElse { return Result.failure(it) }
+            installYamlContentAtomically(merged, mihomoRunning)
+        } else {
+            installYamlFileAtomically(baseSnapshot, mihomoRunning)
+        }
+    }
+
+    /**
+     * Computes a non-destructive preview of the final merged YAML for the active profile.
+     */
+    suspend fun previewMergedYaml(
+        activeProfileId: String?,
+        overrideData: OverrideStoreData
+    ): Result<String> {
+        val baseText = if (!activeProfileId.isNullOrBlank()) {
+            readProfileYaml(activeProfileId).getOrElse {
+                val fallback = RootShell.exec("""if [ -s "$MIHOMO_CONFIG" ]; then cat "$MIHOMO_CONFIG"; else exit 1; fi""", rootError())
+                if (fallback.isSuccess) fallback.stdout else return Result.failure(it)
+            }
+        } else {
+            val baseSnapshot = "$PROFILES_DIR/local_base.yaml"
+            val res = RootShell.exec(
+                """if [ -s "$baseSnapshot" ]; then cat "$baseSnapshot"; elif [ -s "$MIHOMO_CONFIG" ]; then cat "$MIHOMO_CONFIG"; else exit 1; fi""",
+                rootError()
+            )
+            if (res.isSuccess) res.stdout else return Result.failure(IllegalStateException(context.getString(R.string.err_read_config_failed)))
+        }
+        return YamlOverrideEngine.merge(baseText, overrideData.config, overrideData.rawYaml)
+    }
+
+    private suspend fun installYamlContentAtomically(yamlContent: String, mihomoRunning: Boolean): Result<Unit> {
+        val b64 = RootShell.encodeBase64(yamlContent)
+        val tmpPath = "$PROFILES_DIR/.override_candidate.${System.currentTimeMillis()}.yaml"
+        val writeRes = RootShell.exec(
+            """
+            mkdir -p "$PROFILES_DIR" &&
+            printf '%s' '$b64' | busybox base64 -d > "$tmpPath" &&
+            chmod 0644 "$tmpPath"
+            """.trimIndent(),
+            rootError()
+        )
+        if (!writeRes.isSuccess) {
+            return Result.failure(IllegalStateException(writeRes.combinedOutput.ifBlank { context.getString(R.string.profile_err_activate) }))
+        }
+        return try {
+            installYamlFileAtomically(tmpPath, mihomoRunning)
+        } finally {
+            RootShell.exec("""rm -f "$tmpPath" 2>/dev/null""")
+        }
+    }
+
+    private suspend fun installYamlFileAtomically(srcYaml: String, mihomoRunning: Boolean): Result<Unit> {
+        val restartFlag = if (mihomoRunning) "1" else "0"
         val cmd = """
             if [ ! -s "$srcYaml" ]; then
               echo "ERR_STAGE=MISSING_FILE"
               exit 20
             fi
             if [ -x "$MIHOMO_BIN" ]; then
-              if ! "$MIHOMO_BIN" -t -d "$MIHOMO_DIR" -f "$srcYaml" >/dev/null 2>&1; then
+              TMP_VAL="$PROFILES_DIR/.val.${'$'}${'$'}.log"
+              if ! "$MIHOMO_BIN" -t -d "$MIHOMO_DIR" -f "$srcYaml" > "${'$'}TMP_VAL" 2>&1; then
                 echo "ERR_STAGE=VALIDATE"
+                tail -n 6 "${'$'}TMP_VAL"
+                rm -f "${'$'}TMP_VAL"
                 exit 21
               fi
+              rm -f "${'$'}TMP_VAL"
             fi
 
             OLD_FAKE_IP=""
@@ -356,23 +475,20 @@ class ProfileRepository(private val context: Context) {
             fi
         """.trimIndent()
 
-        // Service restart -> isolated su so fast UI root reads stay instant
         val res = RootShell.execIsolated(cmd, rootError())
         if (!res.isSuccess) {
+            val combined = res.combinedOutput
             val msg = when {
-                res.combinedOutput.contains("ERR_STAGE=VALIDATE") -> context.getString(R.string.profile_err_validate)
-                res.combinedOutput.contains("ERR_STAGE=RESTART") -> context.getString(R.string.profile_err_restart_rollback)
-                else -> res.combinedOutput.ifBlank { context.getString(R.string.profile_err_activate) }
+                combined.contains("ERR_STAGE=VALIDATE") -> {
+                    val detail = combined.substringAfter("ERR_STAGE=VALIDATE").trim().lines().lastOrNull().orEmpty()
+                    if (detail.isNotBlank()) context.getString(R.string.profile_err_validate_detail, detail)
+                    else context.getString(R.string.profile_err_validate)
+                }
+                combined.contains("ERR_STAGE=RESTART") -> context.getString(R.string.profile_err_restart_rollback)
+                else -> combined.ifBlank { context.getString(R.string.profile_err_activate) }
             }
             return Result.failure(IllegalStateException(msg))
         }
-
-        // Sync active subscription URL into settings.ini so CLI / Cron jobs stay aligned
-        if (!profile.isLocal && profile.url.isNotBlank()) {
-            val arg = RootShell.encodeBase64(profile.url)
-            RootShell.exec("$WEBUI_SERVICE set-subscriptions $arg")
-        }
-
         return Result.success(Unit)
     }
 
