@@ -1,3 +1,11 @@
+#### Changelog v1.12.1 - 24-12-26
+- Replace destructive `sysctl disable_ipv6=1` with a non-destructive `ip6tables` `CLASH_IPV6_BLOCK` chain that preserves Android VoLTE/IMS (`uid 1001`), 5G 464XLAT (`uid 1029`), and Wi-Fi SLAAC while blocking app IPv6 leaks
+- Prevent IPv6 prefix/privacy-address change loopback storms via `addrtype --dst-type LOCAL` and kernel prefix routes, fix `block_ipv6_dns` so it exempts Mihomo and bypassed apps, and sync `ipv6: true` in `prepare_mihomo` when IPv6 is enabled
+- Harden `clash.tool`: route `upxui` through `upfile` with staged extraction and `index.html` check so failed updates never wipe the dashboard, validate extracted Mihomo binaries (`-v`) with automatic backup rollback on restart failure, and mask sensitive query tokens before logging
+- Fix whitelist DNS hijacking and add TCP port 53 redirection, plus expose a configurable `dns_hijack` (`enable`/`disable`) setting across `settings.ini`, `webui.service`, and the Android app for conflict-free AdGuard Home coexistence
+- Auto-resolve dual-app/secondary Android user UIDs (`999`, `10`, etc.) in `find_packages_uid` and preserve explicit `user:package` lines in the companion app
+- Add AndroidX `WorkManager` Doze-resilient scheduled updates alongside `crond`, add 5-second TUN device wait loop, support cgroup v2 without mutating system `foreground`/`top-app` CPU masks, set default TUN MTU to `1500`, replace Android-incompatible `- system` DNS entries, exclude `tailscale*` interfaces, auto-detect active Wi-Fi interfaces in `ctr.utils`, and append `netswitch.log`
+
 #### Changelog v1.12.0 - 24-12-26
 - Refactor the module into a dedicated Mihomo-only distribution renamed to `clash_for_magisk` (`/data/adb/clash`, CLI `cfm`) with automatic migration from legacy `/data/adb/box` installations
 - Fix post-subscription-update network and DNS blackouts: indentation-aware YAML normalization (`prepare_mihomo`), separated IPv4/IPv6 ip-rule preferences, `198.18.0.0/15` and tunnel-interface exemptions, graceful stop with `service.lock` and OOM protection, and config validation with rollback before applying subscriptions

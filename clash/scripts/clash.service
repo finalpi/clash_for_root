@@ -291,8 +291,8 @@ prepare_mihomo() {
           print "redir-port: " redir_port
           next
         }
-        if (key == "ipv6" && ipv6_enabled == "false") {
-          print "ipv6: false"
+        if (key == "ipv6") {
+          print "ipv6: " (ipv6_enabled == "true" ? "true" : "false")
           next
         }
         if (key == "dns" && !dns_is_flow) {
@@ -362,9 +362,18 @@ prepare_mihomo() {
           sub(/127\.0\.0\.1:/, "0.0.0.0:")
         } else if (ipv6_enabled == "false" && $0 ~ /^[ ]+ipv6:[[:space:]]*true([[:space:]]|$|#)/) {
           sub(/true/, "false")
+        } else if (ipv6_enabled == "true" && $0 ~ /^[ ]+ipv6:[[:space:]]*false([[:space:]]|$|#)/) {
+          sub(/false/, "true")
         } else if (need_redir_host && $0 ~ /^[ ]+enhanced-mode:[[:space:]]*fake-ip([[:space:]]|$|#)/) {
           sub(/fake-ip/, "redir-host")
         }
+        print $0
+        next
+      }
+
+      # Android has no /etc/resolv.conf, so `- system` inside dns: returns empty DNS responses
+      if (section == "dns" && !dns_is_flow && ind > dns_indent && $0 ~ /^[ ]+-[[:space:]]+["'\'']?system["'\'']?([[:space:]]*#.*)?$/) {
+        sub(/-[[:space:]]+["'\'']?system["'\'']?/, "- 223.5.5.5")
         print $0
         next
       }
@@ -434,7 +443,7 @@ prepare_mihomo() {
         print ""
         print "tun:"
         print "  enable: true"
-        print "  mtu: 9000"
+        print "  mtu: 1500"
         print "  device: meta"
         print "  stack: mixed"
         print "  dns-hijack:"
@@ -545,8 +554,13 @@ bin_status() {
     log Info "${bin_name} CPU affinity: not available"
   fi
 
-  temperature_celsius=$(($(cat /sys/class/power_supply/battery/temp) / 10))
-  log Info "battery temperature: ${temperature_celsius}°C"
+  if [ -r /sys/class/power_supply/battery/temp ]; then
+    raw_temp=$(cat /sys/class/power_supply/battery/temp 2>/dev/null)
+    case "${raw_temp}" in
+      ''|*[!0-9-]*) ;;
+      *) log Info "battery temperature: $((raw_temp / 10))°C" ;;
+    esac
+  fi
 
   running_time=$(busybox ps -o pid,etime | busybox awk -v pid="${PID}" '$1 == pid {print $2; exit}')
   if [ -n "${running_time}" ]; then
@@ -555,7 +569,7 @@ bin_status() {
     log Info "${bin_name} running time: not available."
   fi
 
-  localIP=($(ip -4 -o a | busybox awk '$2 !~ /^(lo|meta|tun|utun|wg)/ { split($4, a, "/"); print a[1] }'))
+  localIP=($(ip -4 -o a | busybox awk '$2 !~ /^(lo|meta|tun|utun|wg|tailscale)/ { split($4, a, "/"); print a[1] }'))
   log Info "local IP: ${localIP[*]}"
 
   localDNS=($(dumpsys connectivity | awk -F'[ ,]' '/DnsAddresses:/ { for (i=1; i<=NF; i++) if ($i ~ /^\/.*$/) print substr($i, 2) }' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | sort -u))

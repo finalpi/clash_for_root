@@ -35,8 +35,8 @@ rules_add() {
   fi
 
   if [ "${has_mangle_v4}" -eq 1 ] || [ "${has_nat_v4}" -eq 1 ]; then
-    # Exclude loopback, TUN interfaces and fake-ip (198.18.0.0/15) so fake-ip traffic is never bypassed
-    ip -4 -o a 2>/dev/null | busybox awk '$2 !~ /^(lo|meta|tun|utun|wg)/ {print $4}' | grep -vE "^(127\.|198\.1[89]\.)" | while read -r local_ipv4; do
+    # Exclude loopback, TUN/VPN/Tailscale interfaces and fake-ip (198.18.0.0/15) so fake-ip traffic is never bypassed
+    ip -4 -o a 2>/dev/null | busybox awk '$2 !~ /^(lo|meta|tun|utun|wg|tailscale)/ {print $4}' | grep -vE "^(127\.|198\.1[89]\.)" | while read -r local_ipv4; do
       rv1=1
       rv2=1
       if [ "${has_mangle_v4}" -eq 1 ]; then
@@ -55,7 +55,11 @@ rules_add() {
 
   if ${ip6tables} -t mangle -L LOCAL_IP_V6 >/dev/null 2>&1; then
     ${ip6tables} -t mangle -F LOCAL_IP_V6 >/dev/null 2>&1
-    ip -6 -o a 2>/dev/null | busybox awk '$2 !~ /^(lo|meta|tun|utun|wg)/ {print $4}' | grep -vE "^(fe80|::1|fd00)" | while read -r local_ipv6; do
+    {
+      ip -6 -o a 2>/dev/null | busybox awk '$2 !~ /^(lo|meta|tun|utun|wg|tailscale)/ {print $4}' | grep -vE "^(fe80|::1|fd00)"
+      ip -6 route show proto kernel 2>/dev/null | busybox awk '$1 ~ /:/ && $1 !~ /^(fe80|ff00|::1)/ {print $1}'
+    } | busybox sort -u | while read -r local_ipv6; do
+      [ -n "${local_ipv6}" ] || continue
       ${ip6tables} -t mangle -A LOCAL_IP_V6 -d "${local_ipv6}" -j RETURN
       [ "$?" = "0" ] && echo "[Info]: local ip is ${local_ipv6}, anti-loopback rule has been inserted" >> "${logs}/net.log" 2>&1
     done

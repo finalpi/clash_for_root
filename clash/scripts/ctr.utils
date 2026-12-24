@@ -1,31 +1,36 @@
 #!/system/bin/sh
 
+detect_wifi_iface() {
+  local iface
+  iface=$(ip -4 -o addr show 2>/dev/null | busybox awk '$2 ~ /^wlan[0-9]+$/ {print $2; exit}')
+  if [ -z "${iface}" ]; then
+    iface=$(ip link show 2>/dev/null | busybox awk -F': ' '/wlan[0-9]+/ && /UP/ {split($2, a, "@"); print a[1]; exit}')
+  fi
+  echo "${iface:-wlan0}"
+}
+
 get_current_ssid() {
+  local wifi_iface
+  wifi_iface=$(detect_wifi_iface)
   SSID=$(cmd wifi status 2>/dev/null | sed -n 's/.*SSID: "\([^"]*\)".*/\1/p' | head -n1)
-  # SSID=$(dumpsys wifi | grep 'mWifiInfo' | head -n 1 | busybox awk -F'SSID: |, BSSID' '{print $2}')
 
   if [ -z "$SSID" ] || [ "$SSID" = "<unknown ssid>" ]; then
-    # if command -v iwconfig >/dev/null 2>&1; then
-      SSID=$(iwconfig wlan0 2>/dev/null | grep 'ESSID' | busybox awk -F ':' '{print $2}' | tr -d '"')
-      if [ -z "$SSID" ] || [ "$SSID" = "off/any" ]; then
-        echo "unknown"
-      else
-        echo "$SSID"
-      fi
-    # else
-      # log_msg "Warning: 'iwconfig' not found, unable to retrieve SSID."
-      # log_msg "Warning: The program 'iwconfig' is not installed. You can install it in Termux by running:"
-      # log_msg "Warning: pkg install root-repo && pkg install wireless-tools"
-      # echo "unknown"
-    # fi
+    SSID=$(iwconfig "${wifi_iface}" 2>/dev/null | grep 'ESSID' | busybox awk -F ':' '{print $2}' | tr -d '"')
+    if [ -z "$SSID" ] || [ "$SSID" = "off/any" ]; then
+      echo "unknown"
+    else
+      echo "$SSID"
+    fi
   else
     echo "$SSID"
   fi
 }
 
 is_wifi_connected() {
-  wifi_enabled=$(dumpsys wifi | grep 'Wi-Fi is enabled')
-  wifi_ip=$(ip addr show wlan0 | grep 'inet ' | busybox awk '{print $2}' | cut -d/ -f1)
+  local wifi_iface wifi_enabled wifi_ip
+  wifi_iface=$(detect_wifi_iface)
+  wifi_enabled=$(dumpsys wifi 2>/dev/null | grep 'Wi-Fi is enabled')
+  wifi_ip=$(ip addr show "${wifi_iface}" 2>/dev/null | grep 'inet ' | busybox awk '{print $2}' | cut -d/ -f1)
 
   if [ -n "$wifi_enabled" ] && [ -n "$wifi_ip" ]; then
     echo "wifi"

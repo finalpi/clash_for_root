@@ -139,4 +139,81 @@ eval "$(sed -n '/^mihomo_mode=/,/^fi$/p' "${repo_dir}/clash/scripts/clash.iptabl
 [[ "${fake_ip_range}" == "198.18.0.1/16" ]] || { echo "Case 7 failed: fake_ip_range=[${fake_ip_range}]" >&2; exit 1; }
 [[ "${tun_device}" == "meta" ]] || { echo "Case 7 failed: tun_device=[${tun_device}]" >&2; exit 1; }
 
-echo "prepare_mihomo & iptables parsing regression tests passed (7/7 cases)"
+# Case 8: ipv6=true syncs ipv6 & dns.ipv6 to true, replaces `- system` inside dns:, and appended tun uses mtu 1500
+network_mode="tun"
+ipv6="true"
+packages_list=()
+mihomo_config="${test_dir}/case8.yaml"
+cat > "${mihomo_config}" <<'EOF'
+ipv6: false
+dns:
+  enable: true
+  ipv6: false
+  listen: 0.0.0.0:1053
+  nameserver-policy:
+    'geosite:cn':
+      - system
+other:
+  items:
+    - system
+EOF
+prepare_mihomo
+grep -q '^ipv6: true$' "${mihomo_config}" || { echo "Case 8 failed: top-level ipv6 not synced to true" >&2; cat "${mihomo_config}" >&2; exit 1; }
+grep -q '^  ipv6: true$' <(sed -n '/^dns:/,/^other:/p' "${mihomo_config}") || { echo "Case 8 failed: dns.ipv6 not synced to true" >&2; cat "${mihomo_config}" >&2; exit 1; }
+if grep -q '      - system$' <(sed -n '/^dns:/,/^other:/p' "${mihomo_config}"); then
+  echo "Case 8 failed: - system inside dns was not replaced" >&2; cat "${mihomo_config}" >&2; exit 1
+fi
+grep -q '^      - 223\.5\.5\.5$' <(sed -n '/^dns:/,/^other:/p' "${mihomo_config}") || { echo "Case 8 failed: replacement nameserver missing" >&2; cat "${mihomo_config}" >&2; exit 1; }
+grep -q '^    - system$' <(sed -n '/^other:/,/^tun:/p' "${mihomo_config}") || { echo "Case 8 failed: unrelated - system outside dns was modified" >&2; cat "${mihomo_config}" >&2; exit 1; }
+grep -q '^  mtu: 1500$' <(sed -n '/^tun:/,$p' "${mihomo_config}") || { echo "Case 8 failed: default tun mtu should be 1500" >&2; cat "${mihomo_config}" >&2; exit 1; }
+
+# Case 9: find_packages_uid resolves both primary user 0 and dual-app user 999 + explicit user:pkg
+eval "$(sed -n '/^find_packages_uid()/,/^}/p' "${repo_dir}/clash/scripts/clash.iptables")"
+system_packages_file="${test_dir}/packages.list"
+uid_list="${test_dir}/appuid.list"
+android_user_dir="${test_dir}/data_user"
+mkdir -p "${android_user_dir}/0/com.tencent.mm" "${android_user_dir}/999/com.tencent.mm" "${android_user_dir}/10/com.work.app"
+cat > "${system_packages_file}" <<'EOF'
+com.tencent.mm 10234 0 /data/user/0/com.tencent.mm default:targetSdkVersion=34 none 0 1
+com.work.app 10500 0 /data/user/0/com.work.app default:targetSdkVersion=34 none 0 1
+EOF
+packages_list=("com.tencent.mm" "10:com.work.app")
+find_packages_uid
+grep -qx '10234' "${uid_list}" || { echo "Case 9 failed: missing user 0 uid" >&2; cat "${uid_list}" >&2; exit 1; }
+grep -qx '99910234' "${uid_list}" || { echo "Case 9 failed: missing dual-app user 999 uid" >&2; cat "${uid_list}" >&2; exit 1; }
+grep -qx '1010500' "${uid_list}" || { echo "Case 9 failed: missing explicit user 10 uid" >&2; cat "${uid_list}" >&2; exit 1; }
+
+# Case 10: upxui preserves existing dashboard on bad archive & mask_sensitive_url masks tokens
+eval "$(sed -n '/^mask_sensitive_url()/,/^}/p' "${repo_dir}/clash/scripts/clash.tool")"
+masked="$(mask_sensitive_url 'curl -o out https://sub.example.com/api?token=abcdef123456&key=secret999')"
+if grep -q 'abcdef123456\|secret999' <<<"${masked}"; then
+  echo "Case 10 failed: sensitive query values not masked: ${masked}" >&2; exit 1
+fi
+eval "$(sed -n '/^upxui()/,/^}/p' "${repo_dir}/clash/scripts/clash.tool")"
+clash_dir="${test_dir}/clash_xui"
+mkdir -p "${clash_dir}/mihomo/dashboard"
+echo '<h1>existing</h1>' > "${clash_dir}/mihomo/dashboard/index.html"
+upfile() { echo '<html>404 Not Found</html>' > "$1"; return 0; }
+if upxui >/dev/null 2>&1; then
+  echo "Case 10 failed: upxui accepted invalid HTML error archive" >&2; exit 1
+fi
+grep -q '<h1>existing</h1>' "${clash_dir}/mihomo/dashboard/index.html" || { echo "Case 10 failed: existing dashboard was wiped on failure" >&2; exit 1; }
+
+# Case 11: Static safety checks on shell scripts (syntax, non-destructive disable_ipv6, addrtype, tcp/53)
+for script in \
+  "${repo_dir}/clash/scripts/clash.iptables" \
+  "${repo_dir}/clash/scripts/clash.service" \
+  "${repo_dir}/clash/scripts/clash.tool" \
+  "${repo_dir}/clash/scripts/net.inotify" \
+  "${repo_dir}/clash/scripts/ctr.utils" \
+  "${repo_dir}/clash/scripts/ctr.inotify" \
+  "${repo_dir}/clash/scripts/webui.service"; do
+  bash -n "${script}" || { echo "Case 11 failed: syntax error in ${script}" >&2; exit 1; }
+done
+if sed -n '/^disable_ipv6()/,/^}/p' "${repo_dir}/clash/scripts/clash.iptables" | grep -q 'disable_ipv6=1'; then
+  echo "Case 11 failed: disable_ipv6 still sets kernel disable_ipv6=1" >&2; exit 1
+fi
+grep -q 'addrtype --dst-type LOCAL' "${repo_dir}/clash/scripts/clash.iptables" || { echo "Case 11 failed: addrtype LOCAL bypass missing" >&2; exit 1; }
+grep -q -- '-p tcp --dport 53 -j REDIRECT' "${repo_dir}/clash/scripts/clash.iptables" || { echo "Case 11 failed: TCP port 53 redirect missing" >&2; exit 1; }
+
+echo "prepare_mihomo, iptables & tool regression tests passed (11/11 cases)"

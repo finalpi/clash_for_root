@@ -14,8 +14,10 @@ pref="100"
 ipv6_pref="101"
 # disable or enable QUIC using iptables rules. Note that this may cause some websites to become inaccessible.
 quic="enable"
-mihomo_dns_forward="enable"
+dns_hijack="${dns_hijack:-enable}"
+mihomo_dns_forward="${dns_hijack}"
 fake_ip_range=""
+android_user_dir="${ANDROID_USER_DIR:-/data/user}"
 
 # ex: 7.1.1
 buildVersion=$(getprop ro.build.version.release)
@@ -87,23 +89,43 @@ bin_alive() {
 
 find_packages_uid() {
   echo -n "" > "${uid_list}"
+  local tmp_uids="${uid_list}.tmp.$$"
+  : > "${tmp_uids}"
 
   for package in "${packages_list[@]}"; do
+    local appid
     if [[ "$package" == *:* ]]; then
       user="${package%%:*}"
       pkg="${package##*:}"
+      appid="$(busybox awk -v p="$pkg" '$1 == p {print $2; exit}' "$system_packages_file" 2>/dev/null)"
+      if [[ -n "$appid" ]]; then
+        echo $((user * 100000 + appid)) >> "${tmp_uids}"
+      fi
     else
-      user=0
       pkg="$package"
-    fi
-
-    appid="$(busybox awk -v p="$pkg" '$1 == p {print $2}' "$system_packages_file")"
-
-    if [[ -n "$appid" ]]; then
-      uid=$((user * 100000 + appid))
-      echo "$uid" >> "${uid_list}"
+      appid="$(busybox awk -v p="$pkg" '$1 == p {print $2; exit}' "$system_packages_file" 2>/dev/null)"
+      if [[ -n "$appid" ]]; then
+        echo "${appid}" >> "${tmp_uids}"
+        # Also include secondary/dual-app Android users (e.g. 10, 999) where this package exists
+        if [ -d "${android_user_dir}" ]; then
+          for user_path in "${android_user_dir}"/*; do
+            local uid_prefix="${user_path##*/}"
+            case "${uid_prefix}" in
+              0|''|*[!0-9]*) continue ;;
+            esac
+            if [ -d "${user_path}/${pkg}" ]; then
+              echo $((uid_prefix * 100000 + appid)) >> "${tmp_uids}"
+            fi
+          done
+        fi
+      fi
     fi
   done
+
+  if [ -s "${tmp_uids}" ]; then
+    busybox sort -nu "${tmp_uids}" > "${uid_list}"
+  fi
+  rm -f "${tmp_uids}"
 }
 
 probe_user_group() {
@@ -124,36 +146,111 @@ probe_user_group() {
 
 disable_ipv6() {
   sysctl -w net.ipv4.ip_forward=1
-  sysctl -w net.ipv6.conf.all.forwarding=0
-
-  sysctl -w net.ipv6.conf.all.accept_ra=0
-  sysctl -w net.ipv6.conf.wlan0.accept_ra=0
-  sysctl -w net.ipv6.conf.all.disable_ipv6=1
-  sysctl -w net.ipv6.conf.default.disable_ipv6=1
-  sysctl -w net.ipv6.conf.wlan0.disable_ipv6=1
-
+  # Clean up any legacy unreachable rules without disabling kernel IPv6 (which breaks 464XLAT, VoLTE/IMS, and Wi-Fi SLAAC)
   while ip -6 rule del unreachable pref "${ipv6_pref}" 2>/dev/null; do :; done
   while ip -6 rule del unreachable pref "${pref}" 2>/dev/null; do :; done
-  ip -6 rule add unreachable pref "${ipv6_pref}"
+
+  ${IP6V} -N CLASH_IPV6_BLOCK 2>/dev/null
+  ${IP6V} -F CLASH_IPV6_BLOCK
+  ${IP6V} -A CLASH_IPV6_BLOCK -o lo -j RETURN
+  ${IP6V} -A CLASH_IPV6_BLOCK -d ::1/128 -j RETURN
+  ${IP6V} -A CLASH_IPV6_BLOCK -d fe80::/10 -j RETURN
+  ${IP6V} -A CLASH_IPV6_BLOCK -m owner --uid-owner "${clash_user}" --gid-owner "${clash_group}" -j RETURN
+  # Preserve Android radio/IMS (VoLTE/VoWiFi) and 464XLAT (CLAT) IPv6 connectivity
+  ${IP6V} -A CLASH_IPV6_BLOCK -m owner --uid-owner 1001 -j RETURN
+  ${IP6V} -A CLASH_IPV6_BLOCK -m owner --uid-owner 1029 -j RETURN
+  if [ "${ignore_out_list}" != "" ]; then
+    for ignore in "${ignore_out_list[@]}"; do
+      ${IP6V} -A CLASH_IPV6_BLOCK -o "${ignore}" -j RETURN
+    done
+  fi
+  ${IP6V} -A CLASH_IPV6_BLOCK -j REJECT --reject-with icmp6-adm-prohibited 2>/dev/null || ${IP6V} -A CLASH_IPV6_BLOCK -j DROP
+
+  while ${IP6V} -D OUTPUT -j CLASH_IPV6_BLOCK 2>/dev/null; do :; done
+  ${IP6V} -I OUTPUT -j CLASH_IPV6_BLOCK
 } >/dev/null 2>&1
 
 ipv6_enable() {
   sysctl -w net.ipv4.ip_forward=1
   sysctl -w net.ipv6.conf.all.forwarding=1
+  # Only re-enable disable_ipv6 if an older module version left it forced to 1
+  if [ "$(cat /proc/sys/net/ipv6/conf/all/disable_ipv6 2>/dev/null)" = "1" ]; then
+    sysctl -w net.ipv6.conf.all.disable_ipv6=0
+    sysctl -w net.ipv6.conf.default.disable_ipv6=0
+    sysctl -w net.ipv6.conf.wlan0.disable_ipv6=0
+    sysctl -w net.ipv6.conf.all.accept_ra=2
+    sysctl -w net.ipv6.conf.wlan0.accept_ra=2
+  fi
 
-  sysctl -w net.ipv6.conf.all.accept_ra=2
-  sysctl -w net.ipv6.conf.wlan0.accept_ra=2
-  sysctl -w net.ipv6.conf.all.disable_ipv6=0
-  sysctl -w net.ipv6.conf.default.disable_ipv6=0
-  sysctl -w net.ipv6.conf.wlan0.disable_ipv6=0
-
+  while ${IP6V} -D OUTPUT -j CLASH_IPV6_BLOCK 2>/dev/null; do :; done
+  ${IP6V} -F CLASH_IPV6_BLOCK 2>/dev/null
+  ${IP6V} -X CLASH_IPV6_BLOCK 2>/dev/null
   while ip -6 rule del unreachable pref "${ipv6_pref}" 2>/dev/null; do :; done
   while ip -6 rule del unreachable pref "${pref}" 2>/dev/null; do :; done
 } >/dev/null 2>&1
 
 block_ipv6_dns() {
-  while $IP6V -D OUTPUT -p udp --destination-port 53 -j DROP 2>/dev/null; do :; done
-  $IP6V -A OUTPUT -p udp --destination-port 53 -j DROP
+  [ "${mihomo_dns_forward}" = "enable" ] || return 0
+  while ${IP6V} -D OUTPUT -p udp --destination-port 53 -j DROP 2>/dev/null; do :; done
+  while ${IP6V} -D OUTPUT -j CLASH_DNS6_BLOCK 2>/dev/null; do :; done
+
+  ${IP6V} -N CLASH_DNS6_BLOCK 2>/dev/null
+  ${IP6V} -F CLASH_DNS6_BLOCK
+  # Always exempt Mihomo itself, radio/IMS (1001), and CLAT (1029)
+  ${IP6V} -A CLASH_DNS6_BLOCK -m owner --uid-owner "${clash_user}" --gid-owner "${clash_group}" -j RETURN
+  ${IP6V} -A CLASH_DNS6_BLOCK -m owner --uid-owner 1001 -j RETURN
+  ${IP6V} -A CLASH_DNS6_BLOCK -m owner --uid-owner 1029 -j RETURN
+  if [ "${ignore_out_list}" != "" ]; then
+    for ignore in "${ignore_out_list[@]}"; do
+      ${IP6V} -A CLASH_DNS6_BLOCK -o "${ignore}" -j RETURN
+    done
+  fi
+
+  case "${proxy_mode}" in
+    blacklist|black)
+      if [ -s "${uid_list}" ]; then
+        while read -r appid; do
+          ${IP6V} -A CLASH_DNS6_BLOCK -m owner --uid-owner "${appid}" -j RETURN
+        done < "${uid_list[@]}"
+      fi
+      if [ "${gid_list}" != "" ]; then
+        for gid in ${gid_list[@]}; do
+          ${IP6V} -A CLASH_DNS6_BLOCK -m owner --gid-owner "${gid}" -j RETURN
+        done
+      fi
+      ${IP6V} -A CLASH_DNS6_BLOCK -p udp --destination-port 53 -j DROP
+      ${IP6V} -A CLASH_DNS6_BLOCK -p tcp --destination-port 53 -j DROP
+      ;;
+    whitelist|white)
+      if [ ! -s "${uid_list}" ] && [ "${gid_list}" = "" ]; then
+        ${IP6V} -A CLASH_DNS6_BLOCK -p udp --destination-port 53 -j DROP
+        ${IP6V} -A CLASH_DNS6_BLOCK -p tcp --destination-port 53 -j DROP
+      else
+        if [ -s "${uid_list}" ]; then
+          while read -r appid; do
+            ${IP6V} -A CLASH_DNS6_BLOCK -p udp --destination-port 53 -m owner --uid-owner "${appid}" -j DROP
+            ${IP6V} -A CLASH_DNS6_BLOCK -p tcp --destination-port 53 -m owner --uid-owner "${appid}" -j DROP
+          done < "${uid_list[@]}"
+        fi
+        for sys_uid in 0 1051 1052; do
+          ${IP6V} -A CLASH_DNS6_BLOCK -p udp --destination-port 53 -m owner --uid-owner "${sys_uid}" -j DROP
+          ${IP6V} -A CLASH_DNS6_BLOCK -p tcp --destination-port 53 -m owner --uid-owner "${sys_uid}" -j DROP
+        done
+        if [ "${gid_list}" != "" ]; then
+          for gid in ${gid_list[@]}; do
+            ${IP6V} -A CLASH_DNS6_BLOCK -p udp --destination-port 53 -m owner --gid-owner "${gid}" -j DROP
+            ${IP6V} -A CLASH_DNS6_BLOCK -p tcp --destination-port 53 -m owner --gid-owner "${gid}" -j DROP
+          done
+        fi
+      fi
+      ;;
+    *)
+      ${IP6V} -A CLASH_DNS6_BLOCK -p udp --destination-port 53 -j DROP
+      ${IP6V} -A CLASH_DNS6_BLOCK -p tcp --destination-port 53 -j DROP
+      ;;
+  esac
+
+  ${IP6V} -I OUTPUT -j CLASH_DNS6_BLOCK
 } >/dev/null 2>&1
 
 intranet=(
@@ -175,8 +272,8 @@ intranet=(
   255.255.255.0/24
   255.255.255.255/32
 )
-# Exclude loopback, TUN interfaces and fake-ip (198.18.0.0/15) so fake-ip traffic is never bypassed
-intranet+=($(ip -4 -o a 2>/dev/null | busybox awk '$2 !~ /^(lo|meta|tun|utun|wg)/ {print $4}' | busybox grep -vE "^(127\.|198\.1[89]\.)"))
+# Exclude loopback, TUN/VPN/Tailscale interfaces and fake-ip (198.18.0.0/15) so fake-ip traffic is never bypassed
+intranet+=($(ip -4 -o a 2>/dev/null | busybox awk '$2 !~ /^(lo|meta|tun|utun|wg|tailscale)/ {print $4}' | busybox grep -vE "^(127\.|198\.1[89]\.)"))
 
 intranet6=(
   ::/128
@@ -193,10 +290,19 @@ intranet6=(
   fe80::/10
   ff00::/8
 )
-intranet6+=($(ip -6 -o a 2>/dev/null | busybox awk '$2 !~ /^(lo|meta|tun|utun|wg)/ {print $4}' | busybox grep -vE "^(fe80|::1|fd00)"))
+intranet6+=($(ip -6 -o a 2>/dev/null | busybox awk '$2 !~ /^(lo|meta|tun|utun|wg|tailscale)/ {print $4}' | busybox grep -vE "^(fe80|::1|fd00)"))
+intranet6+=($(ip -6 route show proto kernel 2>/dev/null | busybox awk '$1 ~ /:/ && $1 !~ /^(fe80|ff00|::1)/ {print $1}'))
 
 probe_tun_device() {
-  busybox ifconfig | grep -q "${tun_device}" || return 1
+  local tries=0
+  while [ "${tries}" -lt 25 ]; do
+    if [ -d "/sys/class/net/${tun_device}" ] || ip link show dev "${tun_device}" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 0.2
+    tries=$((tries + 1))
+  done
+  return 1
 }
 
 forward() {
@@ -223,19 +329,20 @@ start_redirect() {
     ${iptables} -t nat -N CLASH_LOCAL
     ${iptables} -t nat -F CLASH_LOCAL
 
-    ${iptables} -t nat -A CLASH_EXTERNAL -p udp --dport 53 -j REDIRECT --to-ports "${mihomo_dns_port}"
-    ${iptables} -t nat -A CLASH_LOCAL -p udp --dport 53 -j REDIRECT --to-ports "${mihomo_dns_port}"
+    if [ "${mihomo_dns_forward}" = "enable" ]; then
+      ${iptables} -t nat -A CLASH_EXTERNAL -p udp --dport 53 -j REDIRECT --to-ports "${mihomo_dns_port}"
+      ${iptables} -t nat -A CLASH_EXTERNAL -p tcp --dport 53 -j REDIRECT --to-ports "${mihomo_dns_port}"
+    fi
 
     ${iptables} -t nat -N LOCAL_IP_V4
     ${iptables} -t nat -F LOCAL_IP_V4
 
+    ${iptables} -t nat -A CLASH_EXTERNAL -m addrtype --dst-type LOCAL -j RETURN 2>/dev/null || true
     for subnet in ${intranet[@]}; do
       ${iptables} -t nat -A CLASH_EXTERNAL -d "${subnet}" -j RETURN
-      ${iptables} -t nat -A CLASH_LOCAL -d "${subnet}" -j RETURN
     done
 
     ${iptables} -t nat -A CLASH_EXTERNAL -j LOCAL_IP_V4
-    ${iptables} -t nat -A CLASH_LOCAL -j LOCAL_IP_V4
 
     ${iptables} -t nat -A CLASH_EXTERNAL -p tcp -i lo -j REDIRECT --to-ports "${redir_port}"
 
@@ -247,7 +354,7 @@ start_redirect() {
     fi
 
     ${iptables} -t nat -I PREROUTING -j CLASH_EXTERNAL
-    ${iptables} -t nat -I CLASH_LOCAL -m owner --uid-owner "${clash_user}" --gid-owner "${clash_group}" -j RETURN
+    ${iptables} -t nat -A CLASH_LOCAL -m owner --uid-owner "${clash_user}" --gid-owner "${clash_group}" -j RETURN
 
     if [ "${ignore_out_list}" != "" ]; then
       for ignore in "${ignore_out_list[@]}"; do
@@ -256,23 +363,73 @@ start_redirect() {
       [ "${network_mode}" = "enhance" ] || log Info "${ignore_out_list[*]} ignore transparent proxy."
     fi
 
+    if [ "${proxy_mode}" = "blacklist" ] || [ "${proxy_mode}" = "black" ]; then
+      if [ -s "${uid_list}" ]; then
+        while read -r appid; do
+          ${iptables} -t nat -A CLASH_LOCAL -m owner --uid-owner "${appid}" -j RETURN
+        done < "${uid_list[@]}"
+      fi
+      if [ "${gid_list}" != "" ]; then
+        for gid in ${gid_list[@]}; do
+          ${iptables} -t nat -A CLASH_LOCAL -m owner --gid-owner "${gid}" -j RETURN
+        done
+      fi
+    fi
+
+    if [ "${mihomo_dns_forward}" = "enable" ]; then
+      case "${proxy_mode}" in
+        blacklist|black)
+          ${iptables} -t nat -A CLASH_LOCAL -p udp --dport 53 -j REDIRECT --to-ports "${mihomo_dns_port}"
+          ${iptables} -t nat -A CLASH_LOCAL -p tcp --dport 53 -j REDIRECT --to-ports "${mihomo_dns_port}"
+          ;;
+        whitelist|white)
+          if [ ! -s "${uid_list}" ] && [ "${gid_list}" = "" ]; then
+            ${iptables} -t nat -A CLASH_LOCAL -p udp --dport 53 -j REDIRECT --to-ports "${mihomo_dns_port}"
+            ${iptables} -t nat -A CLASH_LOCAL -p tcp --dport 53 -j REDIRECT --to-ports "${mihomo_dns_port}"
+          else
+            if [ -s "${uid_list}" ]; then
+              while read -r appid; do
+                ${iptables} -t nat -A CLASH_LOCAL -p udp --dport 53 -m owner --uid-owner "${appid}" -j REDIRECT --to-ports "${mihomo_dns_port}"
+                ${iptables} -t nat -A CLASH_LOCAL -p tcp --dport 53 -m owner --uid-owner "${appid}" -j REDIRECT --to-ports "${mihomo_dns_port}"
+              done < "${uid_list[@]}"
+            fi
+            for sys_uid in 0 1051 1052; do
+              ${iptables} -t nat -A CLASH_LOCAL -p udp --dport 53 -m owner --uid-owner "${sys_uid}" -j REDIRECT --to-ports "${mihomo_dns_port}"
+              ${iptables} -t nat -A CLASH_LOCAL -p tcp --dport 53 -m owner --uid-owner "${sys_uid}" -j REDIRECT --to-ports "${mihomo_dns_port}"
+            done
+            if [ "${gid_list}" != "" ]; then
+              for gid in ${gid_list[@]}; do
+                ${iptables} -t nat -A CLASH_LOCAL -p udp --dport 53 -m owner --gid-owner "${gid}" -j REDIRECT --to-ports "${mihomo_dns_port}"
+                ${iptables} -t nat -A CLASH_LOCAL -p tcp --dport 53 -m owner --gid-owner "${gid}" -j REDIRECT --to-ports "${mihomo_dns_port}"
+              done
+            fi
+          fi
+          ;;
+        *)
+          ${iptables} -t nat -A CLASH_LOCAL -p udp --dport 53 -j REDIRECT --to-ports "${mihomo_dns_port}"
+          ${iptables} -t nat -A CLASH_LOCAL -p tcp --dport 53 -j REDIRECT --to-ports "${mihomo_dns_port}"
+          ;;
+      esac
+    else
+      ${iptables} -t nat -A CLASH_LOCAL -p udp --dport 53 -j RETURN
+      ${iptables} -t nat -A CLASH_LOCAL -p tcp --dport 53 -j RETURN
+    fi
+
+    ${iptables} -t nat -A CLASH_LOCAL -m addrtype --dst-type LOCAL -j RETURN 2>/dev/null || true
+    for subnet in ${intranet[@]}; do
+      ${iptables} -t nat -A CLASH_LOCAL -d "${subnet}" -j RETURN
+    done
+    ${iptables} -t nat -A CLASH_LOCAL -j LOCAL_IP_V4
+
     case "${proxy_mode}" in
       blacklist|black)
+        ${iptables} -t nat -A CLASH_LOCAL -p tcp -j REDIRECT --to-ports "${redir_port}"
         if [ -z "$(cat "${uid_list[@]}")" ]; then
-          ${iptables} -t nat -A CLASH_LOCAL -p tcp -j REDIRECT --to-ports "${redir_port}"
           [ "${network_mode}" = "enhance" ] || log Info "Transparent proxy for all apps."
         else
-          while read -r appid; do
-            ${iptables} -t nat -I CLASH_LOCAL 2 -m owner --uid-owner "${appid}" -j RETURN
-          done < "${uid_list[@]}"
-          ${iptables} -t nat -A CLASH_LOCAL -p tcp -j REDIRECT --to-ports "${redir_port}"
           [ "${network_mode}" = "enhance" ] || log Info "proxy mode: ${proxy_mode} (${packages_list[*]}) no transparent proxy."
         fi
-
         if [ "${gid_list}" != "" ]; then
-          for gid in ${gid_list[@]}; do
-            ${iptables} -t nat -I CLASH_LOCAL 2 -m owner --gid-owner "${gid}" -j RETURN
-          done
           [ "${network_mode}" = "enhance" ] || {
             [ "${iptables}" = "$IPV" ] && log Info "proxy mode: ${proxy_mode}, GID (${gid_list[*]}) no transparent proxy."
           }
@@ -287,6 +444,7 @@ start_redirect() {
             ${iptables} -t nat -A CLASH_LOCAL -p tcp -m owner --uid-owner "${appid}" -j REDIRECT --to-ports "${redir_port}"
           done < "${uid_list[@]}"
           ${iptables} -t nat -A CLASH_LOCAL -p tcp -m owner --uid-owner 0 -j REDIRECT --to-ports "${redir_port}"
+          ${iptables} -t nat -A CLASH_LOCAL -p tcp -m owner --uid-owner 1051 -j REDIRECT --to-ports "${redir_port}"
           ${iptables} -t nat -A CLASH_LOCAL -p tcp -m owner --uid-owner 1052 -j REDIRECT --to-ports "${redir_port}"
           [ "${network_mode}" = "enhance" ] || log Info "proxy mode: ${proxy_mode} (${packages_list[*]}) transparent proxy."
         fi
@@ -351,13 +509,12 @@ start_tproxy() {
   ${iptables} -t mangle -N CLASH_EXTERNAL >/dev/null 2>&1
   ${iptables} -t mangle -F CLASH_EXTERNAL >/dev/null 2>&1
 
-  if [ "${mihomo_dns_forward}" = "enable" ]; then
-    [ "${network_mode}" = "enhance" ] || ${iptables} -t mangle -A CLASH_EXTERNAL -p tcp --dport 53 -j RETURN
-    ${iptables} -t mangle -A CLASH_EXTERNAL -p udp --dport 53 -j RETURN
-  else
-    [ "${network_mode}" = "enhance" ] || ${iptables} -t mangle -A CLASH_EXTERNAL -p tcp --dport 53 -j TPROXY --on-port "${tproxy_port}" --tproxy-mark "${fwmark}"
-    ${iptables} -t mangle -A CLASH_EXTERNAL -p udp --dport 53 -j TPROXY --on-port "${tproxy_port}" --tproxy-mark "${fwmark}"
-  fi
+  # Always bypass port 53 in mangle: when dns_hijack=enable, nat CLASH_DNS_* handles it; when disable, external DNS (e.g. AdGuard Home) owns port 53
+  [ "${network_mode}" = "enhance" ] || ${iptables} -t mangle -A CLASH_EXTERNAL -p tcp --dport 53 -j RETURN
+  ${iptables} -t mangle -A CLASH_EXTERNAL -p udp --dport 53 -j RETURN
+
+  # Dynamically bypass packets addressed to any current local IPv4/IPv6 address on non-loopback interfaces (prevents SLAAC/IPv6 change loopback storms)
+  ${iptables} -t mangle -A CLASH_EXTERNAL ! -i lo -m mark ! --mark "${fwmark}" -m addrtype --dst-type LOCAL -j RETURN 2>/dev/null || true
 
   if [ "${iptables}" = "$IPV" ]; then
     for subnet in ${intranet[@]}; do
@@ -399,13 +556,12 @@ start_tproxy() {
     [ "${iptables}" = "$IPV" ] && log Info "${ignore_out_list[*]} ignore transparent proxy."
   fi
 
-  if [ "${mihomo_dns_forward}" = "enable" ]; then
-    [ "${network_mode}" = "enhance" ] || ${iptables} -t mangle -A CLASH_LOCAL -p tcp --dport 53 -j RETURN
-    ${iptables} -t mangle -A CLASH_LOCAL -p udp --dport 53 -j RETURN
-  else
-    [ "${network_mode}" = "enhance" ] || ${iptables} -t mangle -A CLASH_LOCAL -p tcp --dport 53 -j MARK --set-xmark "${fwmark}"
-    ${iptables} -t mangle -A CLASH_LOCAL -p udp --dport 53 -j MARK --set-xmark "${fwmark}"
-  fi
+  # Always bypass port 53 in mangle (handled by nat CLASH_DNS_LOCAL when dns_hijack=enable, or left to external DNS when disable)
+  [ "${network_mode}" = "enhance" ] || ${iptables} -t mangle -A CLASH_LOCAL -p tcp --dport 53 -j RETURN
+  ${iptables} -t mangle -A CLASH_LOCAL -p udp --dport 53 -j RETURN
+
+  # Dynamically bypass any current local IPv4/IPv6 destination before marking
+  ${iptables} -t mangle -A CLASH_LOCAL -m addrtype --dst-type LOCAL -j RETURN 2>/dev/null || true
 
   if [ "${iptables}" = "$IPV" ]; then
     for subnet in ${intranet[@]}; do
@@ -453,6 +609,8 @@ start_tproxy() {
         done < "${uid_list[@]}"
         [ "${network_mode}" = "enhance" ] || ${iptables} -t mangle -A CLASH_LOCAL -p tcp -m owner --uid-owner 0 -j MARK --set-xmark "${fwmark}"
         ${iptables} -t mangle -A CLASH_LOCAL -p udp -m owner --uid-owner 0 -j MARK --set-xmark "${fwmark}"
+        [ "${network_mode}" = "enhance" ] || ${iptables} -t mangle -A CLASH_LOCAL -p tcp -m owner --uid-owner 1051 -j MARK --set-xmark "${fwmark}"
+        ${iptables} -t mangle -A CLASH_LOCAL -p udp -m owner --uid-owner 1051 -j MARK --set-xmark "${fwmark}"
         [ "${network_mode}" = "enhance" ] || ${iptables} -t mangle -A CLASH_LOCAL -p tcp -m owner --uid-owner 1052 -j MARK --set-xmark "${fwmark}"
         ${iptables} -t mangle -A CLASH_LOCAL -p udp -m owner --uid-owner 1052 -j MARK --set-xmark "${fwmark}"
         [ "${iptables}" = "$IPV" ] && log Info "proxy mode: ${proxy_mode} (${packages_list[*]}) transparent proxy."
@@ -503,13 +661,19 @@ start_tproxy() {
       ${iptables} -t nat -N CLASH_DNS_EXTERNAL
       ${iptables} -t nat -F CLASH_DNS_EXTERNAL
       ${iptables} -t nat -A CLASH_DNS_EXTERNAL -p udp --dport 53 -j REDIRECT --to-ports "${mihomo_dns_port}"
+      ${iptables} -t nat -A CLASH_DNS_EXTERNAL -p tcp --dport 53 -j REDIRECT --to-ports "${mihomo_dns_port}"
       ${iptables} -t nat -I PREROUTING -j CLASH_DNS_EXTERNAL
 
       ${iptables} -t nat -N CLASH_DNS_LOCAL
       ${iptables} -t nat -F CLASH_DNS_LOCAL
       ${iptables} -t nat -A CLASH_DNS_LOCAL -m owner --uid-owner "${clash_user}" --gid-owner "${clash_group}" -j RETURN
+      if [ "${ignore_out_list}" != "" ]; then
+        for ignore in ${ignore_out_list[@]}; do
+          ${iptables} -t nat -A CLASH_DNS_LOCAL -o "${ignore}" -j RETURN
+        done
+      fi
 
-      # Respect app/GID blacklist exemptions in DNS redirect too
+      # Respect app/GID blacklist & whitelist rules in DNS redirect (both UDP and TCP port 53)
       case "${proxy_mode}" in
         blacklist|black)
           if [ -s "${uid_list}" ]; then
@@ -522,10 +686,38 @@ start_tproxy() {
               ${iptables} -t nat -A CLASH_DNS_LOCAL -m owner --gid-owner "${gid}" -j RETURN
             done
           fi
+          ${iptables} -t nat -A CLASH_DNS_LOCAL -p udp --dport 53 -j REDIRECT --to-ports "${mihomo_dns_port}"
+          ${iptables} -t nat -A CLASH_DNS_LOCAL -p tcp --dport 53 -j REDIRECT --to-ports "${mihomo_dns_port}"
+          ;;
+        whitelist|white)
+          if [ ! -s "${uid_list}" ] && [ "${gid_list}" = "" ]; then
+            ${iptables} -t nat -A CLASH_DNS_LOCAL -p udp --dport 53 -j REDIRECT --to-ports "${mihomo_dns_port}"
+            ${iptables} -t nat -A CLASH_DNS_LOCAL -p tcp --dport 53 -j REDIRECT --to-ports "${mihomo_dns_port}"
+          else
+            if [ -s "${uid_list}" ]; then
+              while read -r appid; do
+                ${iptables} -t nat -A CLASH_DNS_LOCAL -p udp --dport 53 -m owner --uid-owner "${appid}" -j REDIRECT --to-ports "${mihomo_dns_port}"
+                ${iptables} -t nat -A CLASH_DNS_LOCAL -p tcp --dport 53 -m owner --uid-owner "${appid}" -j REDIRECT --to-ports "${mihomo_dns_port}"
+              done < "${uid_list[@]}"
+            fi
+            for sys_uid in 0 1051 1052; do
+              ${iptables} -t nat -A CLASH_DNS_LOCAL -p udp --dport 53 -m owner --uid-owner "${sys_uid}" -j REDIRECT --to-ports "${mihomo_dns_port}"
+              ${iptables} -t nat -A CLASH_DNS_LOCAL -p tcp --dport 53 -m owner --uid-owner "${sys_uid}" -j REDIRECT --to-ports "${mihomo_dns_port}"
+            done
+            if [ "${gid_list}" != "" ]; then
+              for gid in ${gid_list[@]}; do
+                ${iptables} -t nat -A CLASH_DNS_LOCAL -p udp --dport 53 -m owner --gid-owner "${gid}" -j REDIRECT --to-ports "${mihomo_dns_port}"
+                ${iptables} -t nat -A CLASH_DNS_LOCAL -p tcp --dport 53 -m owner --gid-owner "${gid}" -j REDIRECT --to-ports "${mihomo_dns_port}"
+              done
+            fi
+          fi
+          ;;
+        *)
+          ${iptables} -t nat -A CLASH_DNS_LOCAL -p udp --dport 53 -j REDIRECT --to-ports "${mihomo_dns_port}"
+          ${iptables} -t nat -A CLASH_DNS_LOCAL -p tcp --dport 53 -j REDIRECT --to-ports "${mihomo_dns_port}"
           ;;
       esac
 
-      ${iptables} -t nat -A CLASH_DNS_LOCAL -p udp --dport 53 -j REDIRECT --to-ports "${mihomo_dns_port}"
       ${iptables} -t nat -I OUTPUT -j CLASH_DNS_LOCAL
     fi
 
@@ -608,6 +800,12 @@ cleanup_iptables() {
 
     if [ "${iptables}" = "$IP6V" ]; then
       while ${iptables} -D OUTPUT -p udp --destination-port 53 -j DROP 2>/dev/null; do :; done
+      while ${iptables} -D OUTPUT -j CLASH_DNS6_BLOCK 2>/dev/null; do :; done
+      ${iptables} -F CLASH_DNS6_BLOCK >/dev/null 2>&1
+      ${iptables} -X CLASH_DNS6_BLOCK >/dev/null 2>&1
+      while ${iptables} -D OUTPUT -j CLASH_IPV6_BLOCK 2>/dev/null; do :; done
+      ${iptables} -F CLASH_IPV6_BLOCK >/dev/null 2>&1
+      ${iptables} -X CLASH_IPV6_BLOCK >/dev/null 2>&1
     fi
   done
 

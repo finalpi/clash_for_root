@@ -159,6 +159,13 @@ fun SettingsScreen(
                     checked = draft.ipv6,
                     onCheckedChange = { draft = draft.copy(ipv6 = it) }
                 )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                SettingToggleRow(
+                    title = stringResource(R.string.pref_dns_hijack),
+                    subtitle = stringResource(R.string.pref_dns_hijack_desc),
+                    checked = draft.dnsHijack,
+                    onCheckedChange = { draft = draft.copy(dnsHijack = it) }
+                )
             }
         }
 

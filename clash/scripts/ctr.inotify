@@ -83,7 +83,9 @@ wifi_status=$(is_wifi_connected)
 ssid=$(get_current_ssid)
 
 get_current_ip() {
-  ip addr show wlan0 | grep 'inet ' | busybox awk '{print $2}' | cut -d/ -f1
+  local wifi_iface
+  wifi_iface=$(detect_wifi_iface)
+  ip addr show "${wifi_iface}" 2>/dev/null | grep 'inet ' | busybox awk '{print $2}' | cut -d/ -f1
 }
 
 check_module_service() {
@@ -111,7 +113,7 @@ check_module_service() {
       done
 
       if [ -n "$current_ip" ]; then
-        echo "-- Network Switch LOG --" > "$log_file"
+        [ ! -s "$log_file" ] && echo "-- Network Switch LOG --" > "$log_file"
         log_msg "--- Network state change: WiFi connected ---"
         log_msg "SSID: ${ssid}, IP: ${current_ip}"
         echo "ssid:${ssid}" > "$last_wifi_state_file"

@@ -119,8 +119,8 @@
     <string name="pref_renew_desc">Replace entire config.yaml on update</string>
     <string name="pref_custom_rules">Sync subscription rules</string>
     <string name="pref_custom_rules_desc">Merge rules in provider mode</string>
-    <string name="pref_cron">Scheduled tasks (Cron)</string>
-    <string name="pref_cron_desc">Auto-update GeoX and subscriptions</string>
+    <string name="pref_cron">Scheduled updates</string>
+    <string name="pref_cron_desc">Auto-update GeoX &amp; subscriptions (Cron + Doze-safe WorkManager)</string>
 
     <string name="section_assets">Assets &amp; Config</string>
     <string name="action_update_geox">Update GeoX</string>
@@ -141,7 +141,9 @@
 
     <string name="section_network">Network</string>
     <string name="pref_ipv6">IPv6</string>
-    <string name="pref_ipv6_desc">Block IPv6 leaks when disabled</string>
+    <string name="pref_ipv6_desc">Block app IPv6 leaks when off (preserves VoLTE/5G)</string>
+    <string name="pref_dns_hijack">DNS Hijack</string>
+    <string name="pref_dns_hijack_desc">Redirect port 53 to Mihomo; turn off for AdGuard Home</string>
 
     <string name="section_wifi">Wi-Fi Automation</string>
     <string name="wifi_refresh">Scan Saved</string>

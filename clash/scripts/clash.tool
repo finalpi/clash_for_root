@@ -18,10 +18,14 @@ mihomo_stable="${mihomo_stable:-enable}"
 
 rev1="busybox wget --no-check-certificate -qO-"
 if command -v curl >/dev/null 2>&1; then
-  rev1="curl --progress-bar --insecure -sL"
+  rev1="curl --fail --connect-timeout 15 --max-time 45 --insecure -sL"
 elif [ -x "${bin_dir}/curl" ]; then
-  rev1="${bin_dir}/curl --progress-bar --insecure -sL"
+  rev1="${bin_dir}/curl --fail --connect-timeout 15 --max-time 45 --insecure -sL"
 fi
+
+mask_sensitive_url() {
+  echo "$1" | sed -E 's/((token|key|password|secret)=[^&[:space:]]{4})[^&[:space:]]*/\1*****/gi'
+}
 
 # Download file with backup rollback on failure
 upfile() {
@@ -40,20 +44,30 @@ upfile() {
   [ -x "${curl_bin}" ] || curl_bin="${bin_dir}/curl"
   if [ -x "${curl_bin}" ]; then
     request="${curl_bin} --fail --progress-bar -L --insecure --user-agent ${user_agent} --connect-timeout 30 --max-time 180 -o ${file} ${update_url}"
-    echo -e "${yellow}${request}${normal}"
   else
     request="busybox wget --no-check-certificate --user-agent ${user_agent} -O ${file} ${update_url}"
-    echo -e "${yellow}${request}${normal}"
   fi
+  masked_request="$(mask_sensitive_url "${request}")"
+  echo -e "${yellow}${masked_request}${normal}"
 
   ${request} >&2 || {
     if [ -f "${file_bak}" ]; then
       mv "${file_bak}" "${file}" || true
+    else
+      rm -f "${file}" || true
     fi
-    request_url=$(echo "${request}" | sed -E 's/(token=[^&]{6})[^&]*/\1*****/')
-    log Error "Download ${request_url} failed"
+    log Error "Download ${masked_request} failed"
     return 1
   }
+  if [ ! -s "${file}" ]; then
+    if [ -f "${file_bak}" ]; then
+      mv "${file_bak}" "${file}" || true
+    else
+      rm -f "${file}" || true
+    fi
+    log Error "Downloaded file is empty: ${masked_request}"
+    return 1
+  fi
   return 0
 }
 
@@ -157,12 +171,13 @@ upcurl() {
     log Info "Extraction successful."
   else
     log Error "Failed to extract ${bin_dir}/curl.tar.xz"
+    rm -f "${bin_dir}/curl.tar.xz"
     if cp "${bin_dir}/backup/curl.bak" "${bin_dir}/curl" >/dev/null 2>&1; then
       log Info "Restored curl from backup."
     else
       log Error "Failed to restore curl from backup."
-      return 1
     fi
+    return 1
   fi
 
   chown "${clash_user_group}" "${bin_dir}/curl"
@@ -441,7 +456,7 @@ upkernel() {
   fi
 }
 
-# Extract and install Mihomo kernel
+# Extract, validate, and install Mihomo kernel with rollback on failure
 xkernel() {
   gunzip_command="gunzip"
   if ! command -v gunzip >/dev/null 2>&1; then
@@ -454,8 +469,14 @@ xkernel() {
   mkdir -p "${bin_dir}"
 
   log Info "Extracting kernel: ${clash_dir}/${file_kernel}.gz"
-  if ${gunzip_command} -f "${clash_dir}/${file_kernel}.gz" >/dev/null; then
+  if ${gunzip_command} -f "${clash_dir}/${file_kernel}.gz" >/dev/null 2>&1; then
     log Info "Extraction successful: ${clash_dir}/${file_kernel}"
+    chmod 0755 "${clash_dir}/${file_kernel}"
+    if ! "${clash_dir}/${file_kernel}" -v >/dev/null 2>&1; then
+      log Error "Extracted kernel failed executable self-check; keeping previous binary."
+      rm -f "${clash_dir}/${file_kernel}" "${clash_dir}/${file_kernel}.gz"
+      return 1
+    fi
 
     log Info "Moving kernel to ${bin_path}"
     if mv "${clash_dir}/${file_kernel}" "${bin_path}"; then
@@ -466,6 +487,15 @@ xkernel() {
       if [ -f "${clash_pid}" ]; then
         log Info "Restarting ${bin_name} service..."
         restart_service
+        if [ -z "$(busybox pidof "${bin_name}")" ] && [ -f "${bin_dir}/backup/${bin_name}.bak" ]; then
+          log Error "New kernel failed to start; restoring backup binary."
+          cp -f "${bin_dir}/backup/${bin_name}.bak" "${bin_path}"
+          chown "${clash_user_group}" "${bin_path}"
+          chmod 6755 "${bin_path}"
+          restart_service
+          find "${clash_dir}" -maxdepth 1 -type f -name "${file_kernel}.*" -delete >/dev/null 2>&1
+          return 1
+        fi
       else
         log Debug "${bin_name} does not need to be restarted."
       fi
@@ -475,66 +505,60 @@ xkernel() {
     fi
   else
     log Error "Failed to extract kernel: ${clash_dir}/${file_kernel}.gz"
+    rm -f "${clash_dir}/${file_kernel}.gz"
     return 1
   fi
 
-  find "${clash_dir}" -maxdepth 1 -type f -name "${file_kernel}.*" -delete >/dev/null
+  find "${clash_dir}" -maxdepth 1 -type f -name "${file_kernel}.*" -delete >/dev/null 2>&1
 }
 
-# Check and update Dashboard UI (Zashboard)
+# Check and update Dashboard UI (Zashboard) safely using staged extraction
 upxui() {
   xdashboard="mihomo/dashboard"
+  target_dir="${clash_dir}/${xdashboard}"
   file_dashboard="${clash_dir}/${xdashboard}.zip"
+  staging_dir="${clash_dir}/${xdashboard}.staging.$$"
   url="https://github.com/Zephyruso/zashboard/archive/gh-pages.zip"
-  if [ "${use_ghproxy}" = "true" ]; then
-    url="${url_ghproxy}/${url}"
-  fi
   dir_name="zashboard-gh-pages"
-  log Debug "Download ${url}"
 
-  curl_bin="$(command -v curl 2>/dev/null)"
-  [ -x "${curl_bin}" ] || curl_bin="${bin_dir}/curl"
-  if [ -x "${curl_bin}" ]; then
-    rev2="${curl_bin} -L --progress-bar --insecure ${url} -o"
-  else
-    rev2="busybox wget --no-check-certificate ${url} -O"
-  fi
-
-  if ${rev2} "${file_dashboard}" >/dev/null; then
-    log Info "Dashboard file downloaded: ${file_dashboard}"
-
-    if [ ! -d "${clash_dir}/${xdashboard}" ]; then
-      log Info "Dashboard folder does not exist, creating it"
-      mkdir -p "${clash_dir}/${xdashboard}"
-    else
-      log Info "Dashboard folder exists, cleaning old files"
-      rm -rf "${clash_dir}/${xdashboard}/"*
-    fi
-
-    if command -v unzip >/dev/null 2>&1; then
-      unzip_command="unzip"
-      log Info "Using system unzip"
-    else
-      unzip_command="busybox unzip"
-      log Info "Using busybox unzip"
-    fi
-
-    log Info "Extracting dashboard from ${file_dashboard}..."
-    "${unzip_command}" -o "${file_dashboard}" "${dir_name}/*" -d "${clash_dir}/${xdashboard}" >/dev/null
-
-    log Info "Moving extracted files to ${clash_dir}/${xdashboard}/"
-    mv -f "${clash_dir}/${xdashboard}/${dir_name}"/* "${clash_dir}/${xdashboard}/"
-
-    log Info "Cleaning up temporary files"
-    rm -f "${file_dashboard}"
-    rm -rf "${clash_dir}/${xdashboard}/${dir_name}"
-
-    log Info "Dashboard update completed successfully"
-    return 0
-  else
-    log Error "Failed to download dashboard"
+  if ! upfile "${file_dashboard}" "${url}"; then
+    log Error "Failed to download dashboard; existing dashboard preserved."
     return 1
   fi
+
+  if command -v unzip >/dev/null 2>&1; then
+    unzip_command="unzip"
+    log Info "Using system unzip"
+  else
+    unzip_command="busybox unzip"
+    log Info "Using busybox unzip"
+  fi
+
+  rm -rf "${staging_dir}"
+  mkdir -p "${staging_dir}"
+
+  log Info "Extracting dashboard from ${file_dashboard}..."
+  if ! "${unzip_command}" -o "${file_dashboard}" "${dir_name}/*" -d "${staging_dir}" >/dev/null 2>&1; then
+    log Error "Failed to extract dashboard archive; existing dashboard preserved."
+    rm -rf "${staging_dir}" "${file_dashboard}" "${file_dashboard}.bak"
+    return 1
+  fi
+
+  if [ ! -s "${staging_dir}/${dir_name}/index.html" ]; then
+    log Error "Extracted dashboard missing index.html; existing dashboard preserved."
+    rm -rf "${staging_dir}" "${file_dashboard}" "${file_dashboard}.bak"
+    return 1
+  fi
+
+  mkdir -p "${target_dir}"
+  rm -rf "${target_dir:?}/"*
+  mv -f "${staging_dir}/${dir_name}"/* "${target_dir}/"
+
+  log Info "Cleaning up temporary files"
+  rm -rf "${staging_dir}" "${file_dashboard}" "${file_dashboard}.bak"
+
+  log Info "Dashboard update completed successfully"
+  return 0
 }
 
 cgroup_blkio() {
@@ -553,29 +577,41 @@ cgroup_blkio() {
     return 1
   fi
 
+  # Support cgroup v2 io controller when present
+  local cg2_path
+  cg2_path=$(mount | busybox awk '$5 == "cgroup2" {print $3; exit}')
+  if [ -n "${cg2_path}" ] && [ -f "${cg2_path}/cgroup.controllers" ] && grep -qw "io" "${cg2_path}/cgroup.controllers"; then
+    local target="${cg2_path}/${bin_name:-mihomo}"
+    mkdir -p "${target}" 2>/dev/null || return 1
+    if [ -w "${target}/io.weight" ]; then
+      local v2_weight="${fallback_weight}"
+      [ "${v2_weight}" -gt 10000 ] 2>/dev/null && v2_weight=10000
+      echo "default ${v2_weight}" > "${target}/io.weight" 2>/dev/null || true
+    fi
+    if echo "${PID}" > "${target}/cgroup.procs" 2>/dev/null; then
+      log Info "Assigned PID ${PID} to cgroup v2 ${target}"
+      return 0
+    fi
+    return 1
+  fi
+
   if [ -z "$blkio_path" ]; then
     blkio_path=$(mount | busybox awk '/blkio/ {print $3}' | head -1)
     if [ -z "$blkio_path" ] || [ ! -d "$blkio_path" ]; then
-      log Warning "blkio path not found"
+      log Warning "blkio cgroup path not found (kernel may not expose blkio/io controller)"
       return 1
     fi
   fi
 
-  local target
-  if [ -d "${blkio_path}/foreground" ]; then
-    target="${blkio_path}/foreground"
-    log Info "Using existing blkio group: foreground"
-  else
-    target="${blkio_path}/clash"
-    mkdir -p "$target"
-    echo "$fallback_weight" > "${target}/blkio.weight"
-    log Info "Created blkio group: clash with weight $fallback_weight"
+  local target="${blkio_path}/clash"
+  mkdir -p "$target" 2>/dev/null || return 1
+  [ -w "${target}/blkio.weight" ] && echo "$fallback_weight" > "${target}/blkio.weight" 2>/dev/null || true
+
+  if echo "$PID" > "${target}/cgroup.procs" 2>/dev/null; then
+    log Info "Assigned PID $PID to $target"
+    return 0
   fi
-
-  echo "$PID" > "${target}/cgroup.procs" \
-    && log Info "Assigned PID $PID to $target"
-
-  return 0
+  return 1
 }
 
 cgroup_memcg() {
@@ -611,6 +647,20 @@ cgroup_memcg() {
     return 1
   fi
 
+  local name="${bin_name:-mihomo}"
+  # Support cgroup v2 unified hierarchy first (Android 12+)
+  local cg2_path
+  cg2_path=$(mount | busybox awk '$5 == "cgroup2" {print $3; exit}')
+  if [ -n "${cg2_path}" ] && [ -f "${cg2_path}/cgroup.controllers" ] && grep -qw "memory" "${cg2_path}/cgroup.controllers"; then
+    local target="${cg2_path}/${name}"
+    mkdir -p "${target}" 2>/dev/null || return 1
+    if [ -w "${target}/memory.max" ] && echo "${limit}" > "${target}/memory.max" 2>/dev/null \
+      && echo "${PID}" > "${target}/cgroup.procs" 2>/dev/null; then
+      log Info "Set cgroup v2 memory.max for ${name}: ${limit} bytes (PID ${PID})"
+      return 0
+    fi
+  fi
+
   if [ -z "$memcg_path" ]; then
     memcg_path=$(mount | grep cgroup | busybox awk '/memory/{print $3}' | head -1)
     if [ -z "$memcg_path" ] || [ ! -d "$memcg_path" ]; then
@@ -619,17 +669,16 @@ cgroup_memcg() {
     fi
   fi
 
-  local name="${bin_name:-mihomo}"
   local target="${memcg_path}/${name}"
-  mkdir -p "$target"
+  mkdir -p "$target" 2>/dev/null || return 1
 
-  echo "$limit" > "${target}/memory.limit_in_bytes" \
-    && log Info "Set memory limit for $name: ${limit} bytes"
-
-  echo "$PID" > "${target}/cgroup.procs" \
-    && log Info "Assigned PID $PID to ${target}"
-
-  return 0
+  if [ -w "${target}/memory.limit_in_bytes" ] \
+    && echo "$limit" > "${target}/memory.limit_in_bytes" 2>/dev/null \
+    && echo "$PID" > "${target}/cgroup.procs" 2>/dev/null; then
+    log Info "Set memory limit for $name: ${limit} bytes (PID $PID)"
+    return 0
+  fi
+  return 1
 }
 
 cgroup_cpuset() {
@@ -666,25 +715,30 @@ cgroup_cpuset() {
     fi
   fi
 
-  local cpuset_target=""
-  if [ -d "${cpuset_path}/foreground" ]; then
-    cpuset_target="${cpuset_path}/foreground"
-  elif [ -d "${cpuset_path}/top-app" ]; then
-    cpuset_target="${cpuset_path}/top-app"
-  elif [ -d "${cpuset_path}/apps" ]; then
-    cpuset_target="${cpuset_path}/apps"
-  else
-    log Warning "cpuset target not found"
-    return 1
+  # Create a dedicated child cpuset group instead of mutating system foreground/top-app CPU masks
+  local name="${bin_name:-mihomo}"
+  local cpuset_target="${cpuset_path}/${name}"
+  if mkdir -p "${cpuset_target}" 2>/dev/null && [ -w "${cpuset_target}/cpus" ]; then
+    local parent_mems="0"
+    [ -r "${cpuset_path}/mems" ] && parent_mems=$(cat "${cpuset_path}/mems" 2>/dev/null)
+    echo "${parent_mems:-0}" > "${cpuset_target}/mems" 2>/dev/null || true
+    echo "${cores}" > "${cpuset_target}/cpus" 2>/dev/null || true
+    if echo "${PID}" > "${cpuset_target}/cgroup.procs" 2>/dev/null; then
+      log Info "Assigned PID ${PID} to ${cpuset_target} with CPU cores [${cores}]"
+      return 0
+    fi
   fi
 
-  echo "${cores}" > "${cpuset_target}/cpus"
-  echo "0" > "${cpuset_target}/mems"
+  # Fallback: join existing foreground/top-app group WITHOUT modifying its system cpus mask
+  for candidate in "${cpuset_path}/foreground" "${cpuset_path}/top-app" "${cpuset_path}/apps"; do
+    if [ -d "${candidate}" ] && echo "${PID}" > "${candidate}/cgroup.procs" 2>/dev/null; then
+      log Info "Assigned PID ${PID} to existing cpuset ${candidate}"
+      return 0
+    fi
+  done
 
-  echo "${PID}" > "${cpuset_target}/cgroup.procs" \
-    && log Info "Assigned PID $PID to ${cpuset_target} with CPU cores [$cores]"
-
-  return 0
+  log Warning "Failed to assign PID ${PID} to cpuset"
+  return 1
 }
 
 bond0() {

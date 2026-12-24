@@ -28,6 +28,7 @@ data class ModuleStatus(
 data class ModuleSettings(
     val networkMode: String = "tproxy",
     val ipv6: Boolean = false,
+    val dnsHijack: Boolean = true,
     val renew: Boolean = false,
     val updateSubscription: Boolean = false,
     val runCrontab: Boolean = false,
@@ -110,7 +111,8 @@ data class SiteLatency(
 
 data class AppFilterConfig(
     val mode: String = "blacklist", // blacklist or whitelist
-    val selectedPackages: Set<String> = emptySet()
+    val selectedPackages: Set<String> = emptySet(),
+    val preservedScopedEntries: Set<String> = emptySet() // Explicit user:package lines (e.g. 999:com.example)
 )
 
 data class InstalledAppItem(

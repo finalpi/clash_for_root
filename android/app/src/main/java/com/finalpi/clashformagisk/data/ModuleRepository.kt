@@ -48,6 +48,7 @@ class ModuleRepository(private val context: Context) {
             ModuleSettings(
                 networkMode = p["network_mode"].orEmpty().ifBlank { "tproxy" },
                 ipv6 = p["ipv6"] == "true",
+                dnsHijack = p["dns_hijack"] != "disable",
                 renew = p["renew"] == "true",
                 updateSubscription = p["update_subscription"] == "true",
                 runCrontab = p["run_crontab"] == "true",
@@ -134,6 +135,7 @@ class ModuleRepository(private val context: Context) {
         val entries = listOf(
             "network_mode" to settings.networkMode,
             "ipv6" to settings.ipv6.toString(),
+            "dns_hijack" to if (settings.dnsHijack) "enable" else "disable",
             "renew" to settings.renew.toString(),
             "update_subscription" to settings.updateSubscription.toString(),
             "run_crontab" to settings.runCrontab.toString(),
@@ -194,6 +196,7 @@ class ModuleRepository(private val context: Context) {
         if (!res.isSuccess) return Result.failure(IllegalStateException(res.combinedOutput.ifBlank { context.getString(R.string.err_read_app_filter_failed) }))
         var mode = "blacklist"
         val packages = LinkedHashSet<String>()
+        val scopedEntries = LinkedHashSet<String>()
         res.stdout.lineSequence().forEach { raw ->
             val line = raw.substringBefore('#').trim()
             if (line.isEmpty()) return@forEach
@@ -202,11 +205,25 @@ class ModuleRepository(private val context: Context) {
                 if (parsed == "whitelist" || parsed == "white") mode = "whitelist"
                 else mode = "blacklist"
             } else if (line.contains('.')) {
-                val pkg = line.substringAfter(':')
-                if (pkg.isNotEmpty()) packages.add(pkg)
+                if (line.contains(':')) {
+                    val userPrefix = line.substringBefore(':').trim()
+                    val pkg = line.substringAfter(':').trim()
+                    if (pkg.isNotEmpty()) {
+                        if (userPrefix == "0") packages.add(pkg)
+                        else scopedEntries.add("$userPrefix:$pkg")
+                    }
+                } else {
+                    packages.add(line)
+                }
             }
         }
-        return Result.success(AppFilterConfig(mode = mode, selectedPackages = packages))
+        return Result.success(
+            AppFilterConfig(
+                mode = mode,
+                selectedPackages = packages,
+                preservedScopedEntries = scopedEntries
+            )
+        )
     }
 
     suspend fun saveAppFilterConfig(config: AppFilterConfig): Result<Unit> {
@@ -216,6 +233,9 @@ class ModuleRepository(private val context: Context) {
             appendLine("# Managed by Clash for Magisk app")
             config.selectedPackages.sorted().forEach { pkg ->
                 appendLine(pkg)
+            }
+            config.preservedScopedEntries.sorted().forEach { entry ->
+                appendLine(entry)
             }
         }
         val b64 = RootShell.encodeBase64(content)

@@ -31,6 +31,15 @@ fi
 bash "${control}" set ipv6 dHJ1ZQ== >/dev/null
 grep -q '^ipv6="true"$' "${test_dir}/settings.ini"
 
+bash "${control}" set dns_hijack ZGlzYWJsZQ== >/dev/null
+grep -q '^dns_hijack="disable"$' "${test_dir}/settings.ini"
+if bash "${control}" set dns_hijack aW52YWxpZA== >/dev/null 2>&1; then
+  echo "invalid dns_hijack value was accepted" >&2
+  exit 1
+fi
+bash "${control}" set dns_hijack ZW5hYmxl >/dev/null
+grep -q '^dns_hijack="enable"$' "${test_dir}/settings.ini"
+
 bash "${control}" set use_ghproxy dHJ1ZQ== >/dev/null
 grep -q '^use_ghproxy="true"$' "${test_dir}/settings.ini"
 

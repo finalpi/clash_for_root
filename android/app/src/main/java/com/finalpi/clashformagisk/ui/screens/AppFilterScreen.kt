@@ -130,13 +130,13 @@ fun AppFilterScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     OutlinedButton(
-                        onClick = { onSave(AppFilterConfig(mode, selected), false) },
+                        onClick = { onSave(state.appFilter.copy(mode = mode, selectedPackages = selected), false) },
                         modifier = Modifier.weight(1f).height(44.dp),
                         shape = RoundedCornerShape(13.dp)
                     ) { Text(stringResource(R.string.action_save)) }
                     Button(
                         onClick = {
-                            onSave(AppFilterConfig(mode, selected), true)
+                            onSave(state.appFilter.copy(mode = mode, selectedPackages = selected), true)
                             onBack()
                         },
                         modifier = Modifier.weight(1.3f).height(44.dp),

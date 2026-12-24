@@ -119,8 +119,8 @@
     <string name="pref_renew_desc">更新时整份替换 config.yaml</string>
     <string name="pref_custom_rules">同步规则</string>
     <string name="pref_custom_rules_desc">仅非覆盖模式下合并订阅 rules</string>
-    <string name="pref_cron">定时任务</string>
-    <string name="pref_cron_desc">按 Cron 表达式自动更新 GeoX 与订阅</string>
+    <string name="pref_cron">定时更新</string>
+    <string name="pref_cron_desc">自动更新 GeoX 与订阅（Cron + 防休眠后台调度）</string>
 
     <string name="section_assets">资源与配置</string>
     <string name="action_update_geox">更新 GeoX</string>
@@ -141,7 +141,9 @@
 
     <string name="section_network">网络</string>
     <string name="pref_ipv6">IPv6</string>
-    <string name="pref_ipv6_desc">关闭时自动阻止 IPv6 泄漏</string>
+    <string name="pref_ipv6_desc">关闭时安全拦截 App IPv6 泄漏（保留 VoLTE 与 5G）</string>
+    <string name="pref_dns_hijack">DNS 劫持</string>
+    <string name="pref_dns_hijack_desc">将 53 端口重定向至 Mihomo，配合 AdGuard Home 时可关闭</string>
 
     <string name="section_wifi">Wi-Fi 自动化</string>
     <string name="wifi_refresh">读取 Wi-Fi</string>

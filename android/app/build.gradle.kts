@@ -14,8 +14,8 @@ val moduleProps = Properties().apply {
         modulePropFile.inputStream().use { load(it) }
     }
 }
-val resolvedVersionName = (moduleProps.getProperty("version") ?: "v1.12.0").removePrefix("v")
-val resolvedVersionCode = (moduleProps.getProperty("versionCode")?.toIntOrNull()) ?: 2026122401
+val resolvedVersionName = (moduleProps.getProperty("version") ?: "v1.12.1").removePrefix("v")
+val resolvedVersionCode = (moduleProps.getProperty("versionCode")?.toIntOrNull()) ?: 2026122402
 
 android {
     namespace = "com.finalpi.clashformagisk"
@@ -106,6 +106,7 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
 
     testImplementation("junit:junit:4.13.2")
 }

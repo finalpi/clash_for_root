@@ -76,6 +76,7 @@ read_status() {
 read_settings() {
   emit network_mode "${network_mode}"
   emit ipv6 "${ipv6}"
+  emit dns_hijack "${dns_hijack:-enable}"
   emit renew "${renew}"
   emit update_subscription "${update_subscription}"
   emit run_crontab "${run_crontab}"
@@ -211,6 +212,7 @@ set_value() {
     network_mode) case "${decoded}" in tproxy|redirect|mixed|enhance|tun) ;; *) fail "unsupported network mode" ;; esac ;;
     ipv6|renew|update_subscription|run_crontab|custom_rules_subs|enable_network_service_control|use_module_on_wifi_disconnect|use_module_on_wifi|use_ssid_matching|use_ghproxy) case "${decoded}" in true|false) ;; *) fail "boolean value required" ;; esac ;;
     mihomo_stable) case "${decoded}" in enable|disable) ;; *) fail "unsupported mihomo channel value" ;; esac ;;
+    dns_hijack) case "${decoded}" in enable|disable) ;; *) fail "unsupported dns_hijack value" ;; esac ;;
     use_wifi_list_mode) case "${decoded}" in blacklist|whitelist) ;; *) fail "unsupported SSID list mode" ;; esac ;;
     *) fail "setting is not editable" ;;
   esac

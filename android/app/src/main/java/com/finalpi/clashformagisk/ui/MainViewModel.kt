@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.finalpi.clashformagisk.R
 import com.finalpi.clashformagisk.data.AppFilterConfig
+import com.finalpi.clashformagisk.data.AutoUpdateScheduler
 import com.finalpi.clashformagisk.data.ControllerConfig
 import com.finalpi.clashformagisk.data.InstalledAppItem
 import com.finalpi.clashformagisk.data.KernelInfo
@@ -119,6 +120,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             statusResult.onSuccess { st -> next = next.copy(status = st) }
             settingsResult.onSuccess { cfg -> next = next.copy(settings = cfg) }
             next
+        }
+        settingsResult.onSuccess { cfg ->
+            AutoUpdateScheduler.sync(getApplication(), cfg)
         }
 
         if (_uiState.value.status.running) {
@@ -475,6 +479,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             _uiState.update { it.copy(settings = newSettings, busy = false) }
+            AutoUpdateScheduler.sync(getApplication(), newSettings)
             if (restartAfter) {
                 runServiceAction("restart", R.string.op_apply_settings)
             } else {
