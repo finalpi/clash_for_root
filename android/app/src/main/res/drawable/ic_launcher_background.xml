@@ -13,14 +13,10 @@
                 android:startX="0"
                 android:startY="0"
                 android:type="linear">
-                <item android:color="#FF091B18" android:offset="0.0" />
-                <item android:color="#FF0D2E28" android:offset="0.55" />
-                <item android:color="#FF071316" android:offset="1.0" />
+                <item android:color="#FF162334" android:offset="0.0" />
+                <item android:color="#FF111A28" android:offset="0.52" />
+                <item android:color="#FF0B0F1A" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
-    <!-- Subtle radial emerald glow -->
-    <path
-        android:fillColor="#262DD4A0"
-        android:pathData="M54,14 A40,40 0 1,0 54,94 A40,40 0 1,0 54,14 Z" />
 </vector>

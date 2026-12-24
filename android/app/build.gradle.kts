@@ -14,8 +14,8 @@ val moduleProps = Properties().apply {
         modulePropFile.inputStream().use { load(it) }
     }
 }
-val resolvedVersionName = (moduleProps.getProperty("version") ?: "v1.12.1").removePrefix("v")
-val resolvedVersionCode = (moduleProps.getProperty("versionCode")?.toIntOrNull()) ?: 2026122402
+val resolvedVersionName = (moduleProps.getProperty("version") ?: "v1.12.2").removePrefix("v")
+val resolvedVersionCode = (moduleProps.getProperty("versionCode")?.toIntOrNull()) ?: 2026122403
 
 android {
     namespace = "com.finalpi.clashformagisk"

@@ -1,3 +1,7 @@
+#### Changelog v1.12.2 - 24-12-26
+- Replace companion app launcher icon with the new Aurora Cat-Ear Portal design across all Android densities (`mdpi`–`xxxhdpi` WebP adaptive foreground, legacy & round icons)
+- Add native Android 13+ `<monochrome>` themed vector icon layer for Material You launchers
+
 #### Changelog v1.12.1 - 24-12-26
 - Replace destructive `sysctl disable_ipv6=1` with a non-destructive `ip6tables` `CLASH_IPV6_BLOCK` chain that preserves Android VoLTE/IMS (`uid 1001`), 5G 464XLAT (`uid 1029`), and Wi-Fi SLAAC while blocking app IPv6 leaks
 - Prevent IPv6 prefix/privacy-address change loopback storms via `addrtype --dst-type LOCAL` and kernel prefix routes, fix `block_ipv6_dns` so it exempts Mihomo and bypassed apps, and sync `ipv6: true` in `prepare_mihomo` when IPv6 is enabled
