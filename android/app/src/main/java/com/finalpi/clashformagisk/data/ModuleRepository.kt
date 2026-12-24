@@ -69,7 +69,8 @@ class ModuleRepository(private val context: Context) {
     }
 
     suspend fun fetchKernelInfo(): Result<KernelInfo> {
-        val res = RootShell.exec("$WEBUI_SERVICE kernel-info", rootError())
+        // Network curl lookup -> run isolated so it never blocks fast persistent root UI reads
+        val res = RootShell.execIsolated("$WEBUI_SERVICE kernel-info", rootError())
         if (!res.isSuccess) return Result.failure(IllegalStateException(res.combinedOutput.ifBlank { context.getString(R.string.err_kernel_check_failed) }))
         val p = RootShell.parseBase64Pairs(res.stdout)
         val current = p["current"].orEmpty()
@@ -141,38 +142,53 @@ class ModuleRepository(private val context: Context) {
         return RootShell.exec("$WEBUI_SERVICE set-ssids $arg")
     }
 
-    suspend fun saveAllSettings(settings: ModuleSettings): Result<Unit> {
-        val entries = listOf(
-            "network_mode" to settings.networkMode,
-            "ipv6" to settings.ipv6.toString(),
-            "dns_hijack" to if (settings.dnsHijack) "enable" else "disable",
-            "renew" to settings.renew.toString(),
-            "update_subscription" to settings.updateSubscription.toString(),
-            "run_crontab" to settings.runCrontab.toString(),
-            "custom_rules_subs" to settings.customRulesSubs.toString(),
-            "enable_network_service_control" to settings.enableNetworkServiceControl.toString(),
-            "use_module_on_wifi_disconnect" to settings.useModuleOnWifiDisconnect.toString(),
-            "use_module_on_wifi" to settings.useModuleOnWifi.toString(),
-            "use_ssid_matching" to settings.useSsidMatching.toString(),
-            "use_wifi_list_mode" to settings.useWifiListMode,
-            "use_ghproxy" to settings.useGhproxy.toString(),
-            "mihomo_stable" to if (settings.mihomoStable) "enable" else "disable"
-        )
-        for ((k, v) in entries) {
-            val res = saveSetting(k, v)
-            if (!res.isSuccess) {
-                return Result.failure(IllegalStateException(res.combinedOutput.ifBlank { context.getString(R.string.err_save_setting_failed, k) }))
+    /**
+     * Persists only the modified fields (or all fields when [previous] is null) in a single
+     * batched root invocation instead of 16 separate sequential `su` forks.
+     */
+    suspend fun saveAllSettings(
+        settings: ModuleSettings,
+        previous: ModuleSettings? = null
+    ): Result<Unit> {
+        val cmds = mutableListOf<String>()
+        fun maybeSet(key: String, newVal: String, oldVal: String?) {
+            if (previous == null || newVal != oldVal) {
+                val encoded = RootShell.encodeBase64(newVal)
+                cmds.add("\"$WEBUI_SERVICE\" set $key $encoded >/dev/null")
             }
         }
-        val subRes = saveSubscriptions(settings.subscriptionUrls)
-        if (!subRes.isSuccess) {
-            return Result.failure(IllegalStateException(subRes.combinedOutput.ifBlank { context.getString(R.string.err_save_subs_failed) }))
+
+        maybeSet("network_mode", settings.networkMode, previous?.networkMode)
+        maybeSet("ipv6", settings.ipv6.toString(), previous?.ipv6?.toString())
+        maybeSet("dns_hijack", if (settings.dnsHijack) "enable" else "disable", previous?.let { if (it.dnsHijack) "enable" else "disable" })
+        maybeSet("renew", settings.renew.toString(), previous?.renew?.toString())
+        maybeSet("update_subscription", settings.updateSubscription.toString(), previous?.updateSubscription?.toString())
+        maybeSet("run_crontab", settings.runCrontab.toString(), previous?.runCrontab?.toString())
+        maybeSet("custom_rules_subs", settings.customRulesSubs.toString(), previous?.customRulesSubs?.toString())
+        maybeSet("enable_network_service_control", settings.enableNetworkServiceControl.toString(), previous?.enableNetworkServiceControl?.toString())
+        maybeSet("use_module_on_wifi_disconnect", settings.useModuleOnWifiDisconnect.toString(), previous?.useModuleOnWifiDisconnect?.toString())
+        maybeSet("use_module_on_wifi", settings.useModuleOnWifi.toString(), previous?.useModuleOnWifi?.toString())
+        maybeSet("use_ssid_matching", settings.useSsidMatching.toString(), previous?.useSsidMatching?.toString())
+        maybeSet("use_wifi_list_mode", settings.useWifiListMode, previous?.useWifiListMode)
+        maybeSet("use_ghproxy", settings.useGhproxy.toString(), previous?.useGhproxy?.toString())
+        maybeSet("mihomo_stable", if (settings.mihomoStable) "enable" else "disable", previous?.let { if (it.mihomoStable) "enable" else "disable" })
+
+        if (previous == null || settings.subscriptionUrls != previous.subscriptionUrls) {
+            val subArg = if (settings.subscriptionUrls.isEmpty()) "''"
+            else settings.subscriptionUrls.joinToString(",") { RootShell.encodeBase64(it) }
+            cmds.add("\"$WEBUI_SERVICE\" set-subscriptions $subArg >/dev/null")
         }
-        val ssidRes = saveSsids(settings.wifiSsids)
-        if (!ssidRes.isSuccess) {
-            return Result.failure(IllegalStateException(ssidRes.combinedOutput.ifBlank { context.getString(R.string.err_save_ssids_failed) }))
+        if (previous == null || settings.wifiSsids != previous.wifiSsids) {
+            val ssidArg = if (settings.wifiSsids.isEmpty()) "''"
+            else settings.wifiSsids.joinToString(",") { RootShell.encodeBase64(it) }
+            cmds.add("\"$WEBUI_SERVICE\" set-ssids $ssidArg >/dev/null")
         }
-        return Result.success(Unit)
+
+        if (cmds.isEmpty()) return Result.success(Unit)
+        val batch = "set -e\n" + cmds.joinToString("\n")
+        val res = RootShell.exec(batch, rootError())
+        return if (res.isSuccess) Result.success(Unit)
+        else Result.failure(IllegalStateException(res.combinedOutput.ifBlank { context.getString(R.string.settings_save_failed) }))
     }
 
     suspend fun runServiceActionStream(action: String, onLine: (String) -> Unit): ShellResult {

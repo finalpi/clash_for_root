@@ -95,6 +95,16 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onStart() {
+        super.onStart()
+        viewModel.setAppForeground(true)
+    }
+
+    override fun onStop() {
+        viewModel.setAppForeground(false)
+        super.onStop()
+    }
 }
 
 @Composable
@@ -117,9 +127,13 @@ private fun ClashForMagiskApp(viewModel: MainViewModel) {
     // Preserve Overview scroll state across tab switches
     val overviewListState = rememberLazyListState()
 
-    // Poll /connections at 1.5s only while the user is actively viewing the Requests tab
+    // Stream WebSockets ONLY while viewing Overview or Requests in foreground
     LaunchedEffect(activeTab, subScreen) {
-        viewModel.setRequestsTabActive(activeTab == MainTab.REQUESTS && subScreen == SubScreen.NONE)
+        val onMain = subScreen == SubScreen.NONE
+        viewModel.setViewportVisibility(
+            showTraffic = onMain && (activeTab == MainTab.OVERVIEW || activeTab == MainTab.REQUESTS),
+            showRequestsFeed = onMain && activeTab == MainTab.REQUESTS
+        )
     }
 
     CompositionLocalProvider(LocalAppToastController provides toastController) {

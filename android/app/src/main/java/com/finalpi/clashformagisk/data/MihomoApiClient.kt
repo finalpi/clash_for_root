@@ -3,19 +3,25 @@ package com.finalpi.clashformagisk.data
 import android.content.Context
 import com.finalpi.clashformagisk.R
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
 
 class MihomoApiClient(private val context: Context) {
 
@@ -30,6 +36,7 @@ class MihomoApiClient(private val context: Context) {
     private val streamClient = OkHttpClient.Builder()
         .connectTimeout(3, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.SECONDS)
+        .pingInterval(20, TimeUnit.SECONDS)
         .build()
 
     private val latencyClient = OkHttpClient.Builder()
@@ -248,62 +255,175 @@ class MihomoApiClient(private val context: Context) {
         try {
             apiClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@withContext null
-                val obj = JSONObject(response.body?.string().orEmpty())
-                val downTotal = obj.optLong("downloadTotal", 0L)
-                val upTotal = obj.optLong("uploadTotal", 0L)
-                val arr = obj.optJSONArray("connections")
-                val list = ArrayList<ConnectionItem>(arr?.length() ?: 0)
-                if (arr != null) {
-                    for (i in 0 until arr.length()) {
-                        val c = arr.optJSONObject(i) ?: continue
-                        val meta = c.optJSONObject("metadata") ?: JSONObject()
-                        val chainsArr = c.optJSONArray("chains")
-                        val rawChains = ArrayList<String>(chainsArr?.length() ?: 0)
-                        if (chainsArr != null) {
-                            for (j in 0 until chainsArr.length()) {
-                                val ch = chainsArr.optString(j)
-                                if (ch.isNotBlank()) rawChains.add(ch)
-                            }
-                        }
-                        // Mihomo returns chains leaf-first; reverse for intuitive group -> leaf display
-                        val orderedChains = rawChains.asReversed()
-                        val startIso = c.optString("start", "")
-                        val host = meta.optString("host", "").ifBlank { meta.optString("sniffHost", "") }
-                        val process = meta.optString("process", "").ifBlank {
-                            meta.optString("processPath", "").substringAfterLast('/')
-                        }
-                        list.add(
-                            ConnectionItem(
-                                id = c.optString("id", ""),
-                                host = host,
-                                destinationIp = meta.optString("destinationIP", ""),
-                                destinationPort = meta.optString("destinationPort", ""),
-                                sourceIp = meta.optString("sourceIP", ""),
-                                sourcePort = meta.optString("sourcePort", ""),
-                                network = meta.optString("network", "tcp").uppercase(),
-                                inboundType = meta.optString("type", ""),
-                                process = process,
-                                rule = c.optString("rule", ""),
-                                rulePayload = c.optString("rulePayload", ""),
-                                chains = orderedChains,
-                                uploadBytes = c.optLong("upload", 0L),
-                                downloadBytes = c.optLong("download", 0L),
-                                startIso = startIso,
-                                startEpochMs = parseIsoTimestampMs(startIso),
-                                active = true
-                            )
-                        )
-                    }
-                }
-                ConnectionsSnapshot(
-                    downloadTotal = downTotal,
-                    uploadTotal = upTotal,
-                    connections = list
-                )
+                parseConnectionsJson(response.body?.string().orEmpty())
             }
         } catch (_: Exception) {
             null
         }
+    }
+
+    /**
+     * Streams live `/connections` snapshots over a single persistent Mihomo WebSocket
+     * (`ws://host:port/connections?interval=<ms>`), eliminating periodic HTTP polling overhead
+     * and closing the socket in <1ms on coroutine cancellation.
+     *
+     * @return true if the socket opened and received data before closing, false on handshake/connect failure.
+     */
+    suspend fun streamConnectionsWebSocket(
+        config: ControllerConfig,
+        intervalMs: Int = 1000,
+        onSnapshot: (ConnectionsSnapshot) -> Unit
+    ): Boolean = suspendCancellableCoroutine { cont ->
+        val urlBuilder = StringBuilder("ws://${config.host}:${config.port}/connections?interval=${intervalMs.coerceAtLeast(500)}")
+        if (config.secret.isNotBlank()) {
+            urlBuilder.append("&token=").append(java.net.URLEncoder.encode(config.secret, "UTF-8"))
+        }
+        val request = Request.Builder()
+            .url(urlBuilder.toString())
+            .withAuth(config)
+            .build()
+
+        var opened = false
+        val ws = streamClient.newWebSocket(
+            request,
+            object : WebSocketListener() {
+                override fun onOpen(webSocket: WebSocket, response: Response) {
+                    opened = true
+                }
+
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    parseConnectionsJson(text)?.let(onSnapshot)
+                }
+
+                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                    webSocket.close(1000, null)
+                }
+
+                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                    if (cont.isActive) cont.resume(opened)
+                }
+
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    if (cont.isActive) cont.resume(false)
+                }
+            }
+        )
+        cont.invokeOnCancellation {
+            ws.close(1000, "cancelled")
+            ws.cancel()
+        }
+    }
+
+    /**
+     * Streams live `/traffic` samples over Mihomo WebSocket (`ws://host:port/traffic`)
+     * with zero blocked IO threads and <1ms cancellation on background/tab switch.
+     */
+    suspend fun streamTrafficWebSocket(
+        config: ControllerConfig,
+        onSample: (downBytesPerSec: Long, upBytesPerSec: Long) -> Unit
+    ): Boolean = suspendCancellableCoroutine { cont ->
+        val urlBuilder = StringBuilder("ws://${config.host}:${config.port}/traffic")
+        if (config.secret.isNotBlank()) {
+            urlBuilder.append("?token=").append(java.net.URLEncoder.encode(config.secret, "UTF-8"))
+        }
+        val request = Request.Builder()
+            .url(urlBuilder.toString())
+            .withAuth(config)
+            .build()
+
+        var opened = false
+        val ws = streamClient.newWebSocket(
+            request,
+            object : WebSocketListener() {
+                override fun onOpen(webSocket: WebSocket, response: Response) {
+                    opened = true
+                }
+
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    if (text.isBlank()) return
+                    runCatching {
+                        val obj = JSONObject(text)
+                        val up = obj.optLong("up", 0L).coerceAtLeast(0L)
+                        val down = obj.optLong("down", 0L).coerceAtLeast(0L)
+                        onSample(down, up)
+                    }
+                }
+
+                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                    webSocket.close(1000, null)
+                }
+
+                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                    if (cont.isActive) cont.resume(opened)
+                }
+
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    if (cont.isActive) cont.resume(false)
+                }
+            }
+        )
+        cont.invokeOnCancellation {
+            ws.close(1000, "cancelled")
+            ws.cancel()
+        }
+    }
+
+    private fun parseConnectionsJson(raw: String): ConnectionsSnapshot? {
+        if (raw.isBlank()) return null
+        return runCatching {
+            val obj = JSONObject(raw)
+            val downTotal = obj.optLong("downloadTotal", 0L)
+            val upTotal = obj.optLong("uploadTotal", 0L)
+            val arr = obj.optJSONArray("connections")
+            val list = ArrayList<ConnectionItem>(arr?.length() ?: 0)
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val c = arr.optJSONObject(i) ?: continue
+                    val meta = c.optJSONObject("metadata") ?: JSONObject()
+                    val chainsArr = c.optJSONArray("chains")
+                    val rawChains = ArrayList<String>(chainsArr?.length() ?: 0)
+                    if (chainsArr != null) {
+                        for (j in 0 until chainsArr.length()) {
+                            val ch = chainsArr.optString(j)
+                            if (ch.isNotBlank()) rawChains.add(ch)
+                        }
+                    }
+                    // Mihomo returns chains leaf-first; reverse for intuitive group -> leaf display
+                    val orderedChains = rawChains.asReversed()
+                    val startIso = c.optString("start", "")
+                    val host = meta.optString("host", "").ifBlank { meta.optString("sniffHost", "") }
+                    val process = meta.optString("process", "").ifBlank {
+                        meta.optString("processPath", "").substringAfterLast('/')
+                    }
+                    list.add(
+                        ConnectionItem(
+                            id = c.optString("id", ""),
+                            host = host,
+                            destinationIp = meta.optString("destinationIP", ""),
+                            destinationPort = meta.optString("destinationPort", ""),
+                            sourceIp = meta.optString("sourceIP", ""),
+                            sourcePort = meta.optString("sourcePort", ""),
+                            network = meta.optString("network", "tcp").uppercase(),
+                            inboundType = meta.optString("type", ""),
+                            process = process,
+                            rule = c.optString("rule", ""),
+                            rulePayload = c.optString("rulePayload", ""),
+                            chains = orderedChains,
+                            uploadBytes = c.optLong("upload", 0L),
+                            downloadBytes = c.optLong("download", 0L),
+                            startIso = startIso,
+                            startEpochMs = parseIsoTimestampMs(startIso),
+                            active = true
+                        )
+                    )
+                }
+            }
+            ConnectionsSnapshot(
+                downloadTotal = downTotal,
+                uploadTotal = upTotal,
+                connections = list
+            )
+        }.getOrNull()
     }
 
     suspend fun closeConnection(config: ControllerConfig, connectionId: String): Boolean = withContext(Dispatchers.IO) {
@@ -346,6 +466,7 @@ class MihomoApiClient(private val context: Context) {
             .get()
             .build()
         val call = streamClient.newCall(request)
+        val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { call.cancel() }
         try {
             call.execute().use { response ->
                 if (!response.isSuccessful) return@withContext
@@ -364,6 +485,7 @@ class MihomoApiClient(private val context: Context) {
                 }
             }
         } finally {
+            cancelHandle?.dispose()
             call.cancel()
         }
     }

@@ -13,6 +13,7 @@ import com.finalpi.clashformagisk.data.ConnectionFilterTab
 import com.finalpi.clashformagisk.data.ConnectionItem
 import com.finalpi.clashformagisk.data.ConnectionRouteFilter
 import com.finalpi.clashformagisk.data.ConnectionSortMode
+import com.finalpi.clashformagisk.data.ConnectionsSnapshot
 import com.finalpi.clashformagisk.data.ControllerConfig
 import com.finalpi.clashformagisk.data.InstalledAppItem
 import com.finalpi.clashformagisk.data.KernelInfo
@@ -24,6 +25,7 @@ import com.finalpi.clashformagisk.data.ProfileRepository
 import com.finalpi.clashformagisk.data.ProxyOverview
 import com.finalpi.clashformagisk.data.ProxySortMode
 import com.finalpi.clashformagisk.data.ProxyViewMode
+import com.finalpi.clashformagisk.data.RootShell
 import com.finalpi.clashformagisk.data.SiteLatency
 import com.finalpi.clashformagisk.data.SubscriptionProfile
 import com.finalpi.clashformagisk.data.ThemeMode
@@ -176,7 +178,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
     @Volatile
-    private var requestsTabActive: Boolean = false
+    private var appForeground: Boolean = true
+    @Volatile
+    private var viewportShowsTraffic: Boolean = true
+    @Volatile
+    private var viewportShowsRequests: Boolean = false
+    private var lastBackgroundedAtMs: Long = 0L
+    private var activeConnectionsIntervalMs: Int = 0
+
+    private val connSnapshotLock = Any()
     private var lastConnPollMs: Long = 0L
     private var previousConnBytes: Map<String, Pair<Long, Long>> = emptyMap()
     private var previousActiveById: Map<String, ConnectionItem> = emptyMap()
@@ -192,11 +202,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         bootstrap()
     }
 
-    fun setRequestsTabActive(active: Boolean) {
-        requestsTabActive = active
-        if (active && _uiState.value.status.running) {
-            viewModelScope.launch { pollConnectionsOnce() }
+    /**
+     * Pauses all live WebSocket/traffic monitors immediately when backgrounded (0 background wakeups)
+     * and refreshes core state when returning after >= 5 seconds away.
+     */
+    fun setAppForeground(foreground: Boolean) {
+        if (appForeground == foreground) return
+        appForeground = foreground
+        if (!foreground) {
+            lastBackgroundedAtMs = System.currentTimeMillis()
+            reconcileMonitors()
+        } else {
+            val awayMs = System.currentTimeMillis() - lastBackgroundedAtMs
+            reconcileMonitors()
+            if (_uiState.value.rootChecked && _uiState.value.hasRoot && awayMs >= 5000L) {
+                viewModelScope.launch { refreshCoreState() }
+            }
         }
+    }
+
+    /**
+     * Only streams `/traffic` & `/connections` WebSockets while the user is actually looking at
+     * Overview or Requests; suspends streams completely on Proxies/Profiles/Settings/SubScreens.
+     */
+    fun setViewportVisibility(showTraffic: Boolean, showRequestsFeed: Boolean) {
+        if (viewportShowsTraffic == showTraffic && viewportShowsRequests == showRequestsFeed) return
+        viewportShowsTraffic = showTraffic
+        viewportShowsRequests = showRequestsFeed
+        reconcileMonitors()
     }
 
     fun toggleConnectionsPaused() {
@@ -255,7 +288,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             refreshCoreState()
             launch { refreshKernelInfo() }
             launch { refreshLatencies() }
-            startTrafficMonitor()
+            reconcileMonitors()
         }
     }
 
@@ -332,7 +365,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         if (_uiState.value.status.running) {
             refreshProxies()
-            pollConnectionsOnce(forceEvenIfPaused = true)
+            if (appForeground && viewportShowsTraffic) {
+                pollConnectionsOnce(forceEvenIfPaused = true)
+            }
         } else {
             _proxyState.update {
                 it.copy(
@@ -341,103 +376,151 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     loading = false
                 )
             }
-            previousActiveById = emptyMap()
-            previousConnBytes = emptyMap()
+            synchronized(connSnapshotLock) {
+                previousActiveById = emptyMap()
+                previousConnBytes = emptyMap()
+            }
             _connectionsState.update { it.copy(active = emptyList()) }
+            _trafficState.update { cur ->
+                if (cur.downBytesPerSec != 0L || cur.upBytesPerSec != 0L || cur.activeConnections != 0) {
+                    cur.copy(downBytesPerSec = 0L, upBytesPerSec = 0L, activeConnections = 0)
+                } else cur
+            }
         }
+        reconcileMonitors()
     }
 
     private suspend fun pollConnectionsOnce(forceEvenIfPaused: Boolean = false) {
         val state = _uiState.value
         if (!state.hasRoot || !state.status.running) return
         val snap = repo.apiClient.getConnectionsSnapshot(state.controller) ?: return
+        applyConnectionsSnapshot(snap, forceEvenIfPaused)
+    }
 
-        val nowMs = System.currentTimeMillis()
-        val dtSec = ((nowMs - lastConnPollMs).coerceAtLeast(500L)) / 1000.0
-        lastConnPollMs = nowMs
+    private fun applyConnectionsSnapshot(snap: ConnectionsSnapshot, forceEvenIfPaused: Boolean = false) {
+        synchronized(connSnapshotLock) {
+            val nowMs = System.currentTimeMillis()
+            val dtSec = ((nowMs - lastConnPollMs).coerceAtLeast(500L)) / 1000.0
+            lastConnPollMs = nowMs
 
-        _trafficState.update { cur ->
-            cur.copy(
-                totalDownload = snap.downloadTotal,
-                totalUpload = snap.uploadTotal,
-                activeConnections = snap.connections.size
-            )
-        }
-
-        if (_connectionsState.value.paused && !forceEvenIfPaused) return
-
-        val enrichedActive = snap.connections.map { item ->
-            val prev = previousConnBytes[item.id]
-            val downSpd = if (prev != null) {
-                ((item.downloadBytes - prev.first).coerceAtLeast(0L) / dtSec).toLong()
-            } else 0L
-            val upSpd = if (prev != null) {
-                ((item.uploadBytes - prev.second).coerceAtLeast(0L) / dtSec).toLong()
-            } else 0L
-            item.copy(downloadSpeed = downSpd, uploadSpeed = upSpd, active = true)
-        }
-
-        val currentIds = enrichedActive.mapTo(HashSet()) { it.id }
-        val newlyClosed = previousActiveById.values
-            .filter { it.id !in currentIds }
-            .map { it.copy(active = false, downloadSpeed = 0L, uploadSpeed = 0L) }
-
-        previousConnBytes = enrichedActive.associate { it.id to (it.downloadBytes to it.uploadBytes) }
-        previousActiveById = enrichedActive.associateBy { it.id }
-
-        _connectionsState.update { cur ->
-            val mergedClosed = if (newlyClosed.isEmpty()) {
-                cur.closed
-            } else {
-                val seen = HashSet<String>()
-                (newlyClosed + cur.closed).filter { seen.add(it.id) }.take(150)
+            _trafficState.update { cur ->
+                cur.copy(
+                    totalDownload = snap.downloadTotal,
+                    totalUpload = snap.uploadTotal,
+                    activeConnections = snap.connections.size
+                )
             }
-            cur.copy(
-                active = enrichedActive,
-                closed = mergedClosed,
-                downloadTotal = snap.downloadTotal,
-                uploadTotal = snap.uploadTotal
-            )
+
+            if (_connectionsState.value.paused && !forceEvenIfPaused) return
+
+            val enrichedActive = snap.connections.map { item ->
+                val prev = previousConnBytes[item.id]
+                val downSpd = if (prev != null) {
+                    ((item.downloadBytes - prev.first).coerceAtLeast(0L) / dtSec).toLong()
+                } else 0L
+                val upSpd = if (prev != null) {
+                    ((item.uploadBytes - prev.second).coerceAtLeast(0L) / dtSec).toLong()
+                } else 0L
+                item.copy(downloadSpeed = downSpd, uploadSpeed = upSpd, active = true)
+            }
+
+            val currentIds = enrichedActive.mapTo(HashSet()) { it.id }
+            val newlyClosed = previousActiveById.values
+                .filter { it.id !in currentIds }
+                .map { it.copy(active = false, downloadSpeed = 0L, uploadSpeed = 0L) }
+
+            previousConnBytes = enrichedActive.associate { it.id to (it.downloadBytes to it.uploadBytes) }
+            previousActiveById = enrichedActive.associateBy { it.id }
+
+            _connectionsState.update { cur ->
+                val mergedClosed = if (newlyClosed.isEmpty()) {
+                    cur.closed
+                } else {
+                    val seen = HashSet<String>()
+                    (newlyClosed + cur.closed).filter { seen.add(it.id) }.take(150)
+                }
+                cur.copy(
+                    active = enrichedActive,
+                    closed = mergedClosed,
+                    downloadTotal = snap.downloadTotal,
+                    uploadTotal = snap.uploadTotal
+                )
+            }
         }
     }
 
-    private fun startTrafficMonitor() {
-        trafficJob?.cancel()
-        connectionsJob?.cancel()
+    /**
+     * Lifecycle & viewport-aware WebSocket monitor controller:
+     * - Zero active sockets when app is backgrounded, stopped, or on Proxies/Profiles/Settings/SubScreens.
+     * - Uses persistent OkHttp WebSockets (`ws://.../traffic` + `ws://.../connections?interval=...`)
+     *   with automatic HTTP fallback and <1ms socket teardown on cancellation.
+     */
+    private fun reconcileMonitors() {
+        val st = _uiState.value
+        val canStream = appForeground && st.hasRoot && st.status.running
 
-        trafficJob = viewModelScope.launch {
-            while (isActive) {
-                val state = _uiState.value
-                if (state.hasRoot && state.status.running) {
-                    runCatching {
-                        repo.apiClient.streamTraffic(state.controller) { down, up ->
-                            _trafficState.update { cur ->
-                                val downHist = (cur.downHistory + down).takeLast(32)
-                                val upHist = (cur.upHistory + up).takeLast(32)
-                                cur.copy(
-                                    downBytesPerSec = down,
-                                    upBytesPerSec = up,
-                                    downHistory = downHist,
-                                    upHistory = upHist
-                                )
-                            }
+        val needTraffic = canStream && viewportShowsTraffic
+        if (!needTraffic) {
+            trafficJob?.cancel()
+            trafficJob = null
+        } else if (trafficJob?.isActive != true) {
+            trafficJob = viewModelScope.launch {
+                while (isActive) {
+                    val curState = _uiState.value
+                    if (!appForeground || !curState.hasRoot || !curState.status.running || !viewportShowsTraffic) break
+                    val onSample: (Long, Long) -> Unit = { down, up ->
+                        _trafficState.update { cur ->
+                            cur.copy(
+                                downBytesPerSec = down,
+                                upBytesPerSec = up,
+                                downHistory = (cur.downHistory + down).takeLast(32),
+                                upHistory = (cur.upHistory + up).takeLast(32)
+                            )
                         }
                     }
-                } else {
-                    _trafficState.update { cur ->
-                        if (cur.downBytesPerSec != 0L || cur.upBytesPerSec != 0L) {
-                            cur.copy(downBytesPerSec = 0L, upBytesPerSec = 0L)
-                        } else cur
+                    val wsOk = runCatching {
+                        repo.apiClient.streamTrafficWebSocket(curState.controller, onSample)
+                    }.getOrDefault(false)
+                    if (!wsOk && isActive && appForeground && viewportShowsTraffic) {
+                        runCatching { repo.apiClient.streamTraffic(curState.controller, onSample) }
                     }
+                    delay(1800L)
                 }
-                delay(2000)
             }
         }
 
-        connectionsJob = viewModelScope.launch {
-            while (isActive) {
-                pollConnectionsOnce()
-                delay(if (requestsTabActive) 1500L else 4000L)
+        val desiredConnInterval = when {
+            !canStream || !viewportShowsTraffic -> 0
+            viewportShowsRequests -> 1000
+            else -> 3000
+        }
+
+        if (desiredConnInterval == 0) {
+            connectionsJob?.cancel()
+            connectionsJob = null
+            activeConnectionsIntervalMs = 0
+        } else if (connectionsJob?.isActive != true || activeConnectionsIntervalMs != desiredConnInterval) {
+            connectionsJob?.cancel()
+            activeConnectionsIntervalMs = desiredConnInterval
+            connectionsJob = viewModelScope.launch {
+                while (isActive) {
+                    val curState = _uiState.value
+                    if (!appForeground || !curState.hasRoot || !curState.status.running || !viewportShowsTraffic) break
+                    val wsOk = runCatching {
+                        repo.apiClient.streamConnectionsWebSocket(
+                            config = curState.controller,
+                            intervalMs = desiredConnInterval
+                        ) { snap ->
+                            applyConnectionsSnapshot(snap)
+                        }
+                    }.getOrDefault(false)
+                    if (!wsOk && isActive && appForeground && viewportShowsTraffic) {
+                        pollConnectionsOnce()
+                        delay(desiredConnInterval.toLong())
+                    } else if (isActive) {
+                        delay(1200L)
+                    }
+                }
             }
         }
     }
@@ -766,9 +849,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveSettings(newSettings: ModuleSettings, restartAfter: Boolean) {
         if (_uiState.value.busy) return
+        val previous = _uiState.value.settings
         viewModelScope.launch {
             _uiState.update { it.copy(busy = true) }
-            val saved = repo.saveAllSettings(newSettings)
+            val saved = repo.saveAllSettings(newSettings, previous = previous)
             if (saved.isFailure) {
                 _uiState.update { it.copy(busy = false) }
                 showToast(saved.exceptionOrNull()?.message ?: str(R.string.settings_save_failed), ToastTone.ERROR)
@@ -1227,5 +1311,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _toastState.update { current ->
             if (id == null || current?.id == id) null else current
         }
+    }
+
+    override fun onCleared() {
+        trafficJob?.cancel()
+        connectionsJob?.cancel()
+        RootShell.closeSessionAsync()
+        super.onCleared()
     }
 }

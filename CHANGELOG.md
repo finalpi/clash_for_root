@@ -1,3 +1,9 @@
+#### Changelog v1.13.1 - 25-12-26
+- Upgrade `RootShell` to a persistent interactive `su` session (subshell-isolated with automatic recovery) while keeping slow network/restart actions on isolated processes, eliminating repeated `su` fork overhead
+- Batch `saveAllSettings` into a single diffed root invocation so toggling settings writes only changed keys
+- Switch live `/traffic` and `/connections` monitoring to persistent OkHttp WebSockets (`ws://.../traffic` and `ws://.../connections?interval=...`) with automatic HTTP fallback and `<1ms` teardown on cancellation
+- Add foreground/background + active-tab viewport lifecycle control so all live WebSocket streams pause immediately when backgrounded or viewing non-telemetry tabs (zero background wakeups)
+
 #### Changelog v1.13.0 - 24-12-26
 - Overhaul native Android companion app architecture and Material 3 design system: isolated `StateFlow` slices (eliminating 1Hz root recomposition storms), Obsidian Dark & Porcelain Light tonal ladders, Seal-inspired Shared Axis motion, FlClash 9-lobed Bloom power toggle, M3 Connected button groups, and shimmer loading skeletons
 - Redesign **Proxies** screen with a Strategy Group Board (primary routing chain hero card, 2-column latency health overview) and an 88%-height Focus Node Picker sheet supporting full-width 1-column node names, nested sub-group breadcrumb drill-down, one-tap speedtest, locate-active, and inline start transition

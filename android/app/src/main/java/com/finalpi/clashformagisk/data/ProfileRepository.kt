@@ -247,7 +247,8 @@ class ProfileRepository(private val context: Context) {
             fi
         """.trimIndent()
 
-        val res = RootShell.exec(cmd, rootError())
+        // Network download (up to 45s) -> isolated su so fast UI root reads stay instant
+        val res = RootShell.execIsolated(cmd, rootError())
         if (!res.isSuccess) {
             val combined = res.combinedOutput
             val friendly = when {
@@ -352,7 +353,8 @@ class ProfileRepository(private val context: Context) {
             fi
         """.trimIndent()
 
-        val res = RootShell.exec(cmd, rootError())
+        // Service restart -> isolated su so fast UI root reads stay instant
+        val res = RootShell.execIsolated(cmd, rootError())
         if (!res.isSuccess) {
             val msg = when {
                 res.combinedOutput.contains("ERR_STAGE=VALIDATE") -> context.getString(R.string.profile_err_validate)
