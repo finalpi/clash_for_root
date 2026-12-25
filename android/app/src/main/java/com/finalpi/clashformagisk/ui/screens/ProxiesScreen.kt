@@ -13,6 +13,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -36,6 +37,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
@@ -109,6 +111,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -131,6 +134,7 @@ import com.finalpi.clashformagisk.ui.components.SheetToastPortal
 import com.finalpi.clashformagisk.ui.components.TonalCard
 import com.finalpi.clashformagisk.ui.components.formatProtocolShort
 import com.finalpi.clashformagisk.ui.components.rememberShimmerBrush
+import com.finalpi.clashformagisk.ui.components.specularCardBorder
 import com.finalpi.clashformagisk.ui.components.splitLeadingEmoji
 import com.finalpi.clashformagisk.ui.components.tactileClickable
 import kotlinx.coroutines.delay
@@ -154,6 +158,8 @@ fun ProxiesScreen(
     busy: Boolean,
     hasRoot: Boolean,
     proxyState: ProxyUiState,
+    boardGridState: LazyGridState = rememberLazyGridState(),
+    bottomContentPadding: Dp = 28.dp,
     onRefreshProxies: () -> Unit,
     onSelectGroup: (String) -> Unit,
     onSelectNode: (groupName: String, nodeName: String) -> Unit,
@@ -423,6 +429,7 @@ fun ProxiesScreen(
                     serviceTransition = serviceTransition,
                     busy = busy,
                     hasRoot = hasRoot,
+                    bottomContentPadding = bottomContentPadding,
                     onStartService = onStartService
                 )
                 ProxiesBodyState.LOADING_SKELETON -> ProxiesLoadingSkeleton()
@@ -448,6 +455,8 @@ fun ProxiesScreen(
                             groups = groups,
                             proxyState = proxyState,
                             searchQuery = searchQuery,
+                            gridState = boardGridState,
+                            bottomContentPadding = bottomContentPadding,
                             onRefreshProxies = onRefreshProxies,
                             onOpenGroup = { groupName ->
                                 val q = searchQuery.trim()
@@ -461,6 +470,7 @@ fun ProxiesScreen(
                             proxyState = proxyState,
                             searchQuery = searchQuery,
                             locateTrigger = locateTrigger,
+                            bottomContentPadding = bottomContentPadding,
                             onSelectGroup = onSelectGroup,
                             onOpenGroupJump = { showGroupJumpSheet = true },
                             onRefreshProxies = onRefreshProxies,
@@ -488,6 +498,8 @@ private fun ProxiesStrategyBoardView(
     groups: List<ProxyGroup>,
     proxyState: ProxyUiState,
     searchQuery: String,
+    gridState: LazyGridState,
+    bottomContentPadding: Dp,
     onRefreshProxies: () -> Unit,
     onOpenGroup: (String) -> Unit,
     onTestGroupDelay: (String) -> Unit
@@ -527,9 +539,10 @@ private fun ProxiesStrategyBoardView(
         modifier = Modifier.fillMaxSize()
     ) {
         LazyVerticalGrid(
+            state = gridState,
             columns = GridCells.Fixed(2),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomContentPadding),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -624,7 +637,8 @@ private fun FeaturedRoutingHeroCard(
             .clip(RoundedCornerShape(26.dp))
             .tactileClickable(pressedScale = 0.985f) { onOpenGroup(primaryGroup.name) },
         shape = RoundedCornerShape(26.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.52f)
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.52f),
+        border = specularCardBorder(accent = MaterialTheme.colorScheme.primary)
     ) {
         Column(
             modifier = Modifier
@@ -667,13 +681,19 @@ private fun FeaturedRoutingHeroCard(
                         }
                     }
                     Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = leafNode.ifBlank { primaryGroup.now },
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    AnimatedContent(
+                        targetState = leafNode.ifBlank { primaryGroup.now },
+                        transitionSpec = { AppMotion.sharedAxisY(forward = true, durationMillis = 220) },
+                        label = "featuredLeafNode"
+                    ) { activeLeaf ->
+                        Text(
+                            text = activeLeaf,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
                 Spacer(Modifier.width(8.dp))
@@ -771,6 +791,12 @@ private fun StrategyGroupTile(
         }
     }
 
+    val testingBorder by animateColorAsState(
+        targetValue = if (testing) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else Color.Transparent,
+        animationSpec = AppMotion.effects(220),
+        label = "groupTileTestingBorder"
+    )
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -778,7 +804,8 @@ private fun StrategyGroupTile(
             .clip(RoundedCornerShape(22.dp))
             .tactileClickable(pressedScale = 0.968f, onClick = onClick),
         shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = if (testingBorder.alpha > 0.01f) BorderStroke(1.2.dp, testingBorder) else specularCardBorder()
     ) {
         Column(
             modifier = Modifier
@@ -858,11 +885,18 @@ private fun GroupLatencyChip(
     testing: Boolean,
     onClick: () -> Unit
 ) {
-    val tint = when {
+    val targetTint = when {
         testing -> MaterialTheme.colorScheme.primary
         delayMs == null -> MaterialTheme.colorScheme.onSurfaceVariant
         delayMs < 0 -> MaterialTheme.colorScheme.error
         else -> delayTintOf(delayMs)
+    }
+    val tint by animateColorAsState(targetTint, AppMotion.effects(200), label = "grpLatTint")
+    val stateKey = when {
+        testing -> "__testing__"
+        delayMs == null -> "__idle__"
+        delayMs < 0 -> "__timeout__"
+        else -> "${delayMs}ms"
     }
     Surface(
         modifier = Modifier
@@ -875,33 +909,42 @@ private fun GroupLatencyChip(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             contentAlignment = Alignment.Center
         ) {
-            when {
-                testing -> CircularProgressIndicator(
-                    modifier = Modifier.size(13.dp),
-                    strokeWidth = 1.9.dp,
-                    color = tint
-                )
-                delayMs == null -> Icon(
-                    imageVector = Icons.Rounded.Bolt,
-                    contentDescription = stringResource(R.string.action_test),
-                    tint = tint,
-                    modifier = Modifier.size(14.dp)
-                )
-                delayMs < 0 -> Text(
-                    text = stringResource(R.string.latency_timeout),
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = tint,
-                    maxLines = 1
-                )
-                else -> Text(
-                    text = "${delayMs}ms",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = tint,
-                    maxLines = 1
-                )
+            AnimatedContent(
+                targetState = stateKey,
+                transitionSpec = {
+                    (fadeIn(AppMotion.effects(160)) + scaleIn(AppMotion.fastSpatial(), 0.84f)) togetherWith
+                        (fadeOut(AppMotion.effects(110)) + scaleOut(AppMotion.fastSpatial(), 0.84f))
+                },
+                label = "grpLatContent"
+            ) { key ->
+                when (key) {
+                    "__testing__" -> CircularProgressIndicator(
+                        modifier = Modifier.size(13.dp),
+                        strokeWidth = 1.9.dp,
+                        color = tint
+                    )
+                    "__idle__" -> Icon(
+                        imageVector = Icons.Rounded.Bolt,
+                        contentDescription = stringResource(R.string.action_test),
+                        tint = tint,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    "__timeout__" -> Text(
+                        text = stringResource(R.string.latency_timeout),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = tint,
+                        maxLines = 1
+                    )
+                    else -> Text(
+                        text = key,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = tint,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -1363,7 +1406,8 @@ private fun ProxyNodeListRow(
             .clip(RoundedCornerShape(18.dp))
             .tactileClickable(pressedScale = 0.982f, onClick = onSelect),
         shape = RoundedCornerShape(18.dp),
-        color = bgColor
+        color = bgColor,
+        border = if (selected) null else specularCardBorder()
     ) {
         Row(
             modifier = Modifier
@@ -1507,20 +1551,22 @@ private fun ProxiesLaunchHero(
     serviceTransition: String?,
     busy: Boolean,
     hasRoot: Boolean,
+    bottomContentPadding: Dp = 28.dp,
     onStartService: () -> Unit
 ) {
     val isStarting = serviceTransition == "start" || serviceTransition == "restart"
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 28.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = bottomContentPadding),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(key = "__launch_hero") {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(30.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = specularCardBorder(accent = if (isStarting) MaterialTheme.colorScheme.tertiary else null)
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
                     BloomCardBackdrop(
@@ -1879,6 +1925,7 @@ private fun ProxiesTabPagerView(
     proxyState: ProxyUiState,
     searchQuery: String,
     locateTrigger: Int,
+    bottomContentPadding: Dp = 28.dp,
     onSelectGroup: (String) -> Unit,
     onOpenGroupJump: () -> Unit,
     onRefreshProxies: () -> Unit,
@@ -1982,7 +2029,7 @@ private fun ProxiesTabPagerView(
                         state = gridState,
                         columns = GridCells.Fixed(proxyState.columns),
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 92.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottomContentPadding + 72.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -2063,7 +2110,7 @@ private fun ProxiesTabPagerView(
             exit = slideOutVertically(AppMotion.defaultSpatial()) { it } + fadeOut(AppMotion.effects(130)),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(16.dp)
+                .padding(end = 16.dp, bottom = (bottomContentPadding - 8.dp).coerceAtLeast(16.dp))
         ) {
             val group = currentGroup ?: return@AnimatedVisibility
             val testing = proxyState.testingGroupName == group.name
@@ -2225,7 +2272,8 @@ private fun ProxyNodeCard(
             .clip(RoundedCornerShape(18.dp))
             .tactileClickable(pressedScale = 0.968f, onClick = onSelect),
         shape = RoundedCornerShape(18.dp),
-        color = bgColor
+        color = bgColor,
+        border = if (selected) null else specularCardBorder()
     ) {
         Column(
             modifier = Modifier

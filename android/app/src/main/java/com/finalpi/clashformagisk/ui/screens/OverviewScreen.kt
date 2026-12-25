@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -90,6 +91,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.finalpi.clashformagisk.R
@@ -111,6 +113,7 @@ import com.finalpi.clashformagisk.ui.components.StatusPulseDot
 import com.finalpi.clashformagisk.ui.components.TonalCard
 import com.finalpi.clashformagisk.ui.components.formatBytes
 import com.finalpi.clashformagisk.ui.components.formatSpeedParts
+import com.finalpi.clashformagisk.ui.components.specularCardBorder
 import com.finalpi.clashformagisk.ui.components.splitLeadingEmoji
 import com.finalpi.clashformagisk.ui.components.tactileClickable
 import kotlinx.coroutines.flow.StateFlow
@@ -123,6 +126,7 @@ fun OverviewScreen(
     trafficStateFlow: StateFlow<TrafficState>,
     profilesStateFlow: StateFlow<ProfilesUiState>,
     listState: LazyListState = rememberLazyListState(),
+    bottomContentPadding: Dp = 28.dp,
     onRefreshAll: () -> Unit,
     onRetryRoot: () -> Unit,
     onStart: () -> Unit,
@@ -151,7 +155,7 @@ fun OverviewScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomContentPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Minimal Brand Header + Isolated Smart First-Time Setup Checklist (0dp gap when complete!)
@@ -174,7 +178,8 @@ fun OverviewScreen(
                                 .clip(RoundedCornerShape(16.dp))
                                 .tactileClickable(pressedScale = 0.96f, onClick = onOpenDashboard),
                             shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = specularCardBorder()
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
@@ -207,13 +212,19 @@ fun OverviewScreen(
                 }
             }
 
-            // Flagship FlClash Bloom Status Hero Card (30dp plush corners + rotating 6-lobed aurora backdrop + 9-lobed Bloom power toggle)
+            // Flagship FlClash Bloom Status Hero Card (30dp plush corners + dual-orb aurora backdrop + 9-lobed Bloom power toggle)
             item(key = "__hero") {
                 val heroShape = RoundedCornerShape(30.dp)
+                val heroAccent = when {
+                    transitioning -> MaterialTheme.colorScheme.tertiary
+                    running -> MaterialTheme.colorScheme.primary
+                    else -> null
+                }
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = heroShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = specularCardBorder(accent = heroAccent)
                 ) {
                     Box(modifier = Modifier.fillMaxWidth()) {
                         // Animated 6-lobed scalloped radial bloom backdrop
@@ -381,7 +392,8 @@ fun OverviewScreen(
                             .clip(RoundedCornerShape(26.dp))
                             .tactileClickable(pressedScale = 0.975f, onClick = onOpenProxies),
                         shape = RoundedCornerShape(26.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = specularCardBorder()
                     ) {
                         Column(
                             modifier = Modifier
@@ -439,14 +451,21 @@ fun OverviewScreen(
                             }
 
                             Column {
-                                Text(
-                                    text = if (running && resolvedLeaf.isNotBlank()) resolvedLeaf
-                                    else stringResource(if (running) R.string.overview_tap_select_node else R.string.status_stopped),
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                val nodeDisplayText = if (running && resolvedLeaf.isNotBlank()) resolvedLeaf
+                                else stringResource(if (running) R.string.overview_tap_select_node else R.string.status_stopped)
+                                AnimatedContent(
+                                    targetState = nodeDisplayText,
+                                    transitionSpec = { AppMotion.sharedAxisY(forward = true, durationMillis = 220) },
+                                    label = "bentoActiveNode"
+                                ) { display ->
+                                    Text(
+                                        text = display,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                                 Spacer(Modifier.height(6.dp))
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -581,7 +600,8 @@ fun OverviewScreen(
                         .clip(RoundedCornerShape(24.dp))
                         .tactileClickable(pressedScale = 0.985f, onClick = onOpenKernelSheet),
                     shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = specularCardBorder(accent = if (kernel.updateAvailable) MaterialTheme.colorScheme.tertiary else null)
                 ) {
                     Row(
                         modifier = Modifier
@@ -1205,13 +1225,19 @@ private fun SpeedWaveTile(
 ) {
     val (valueStr, unitStr) = remember(bytesPerSec) { formatSpeedParts(bytesPerSec) }
     val totalStr = remember(totalBytes) { formatBytes(totalBytes) }
+    val activeFlowBorder by animateColorAsState(
+        targetValue = if (bytesPerSec > 0L) accentColor.copy(alpha = 0.28f) else Color.Transparent,
+        animationSpec = AppMotion.effects(320),
+        label = "speedTileFlowBorder"
+    )
 
     Surface(
         modifier = modifier
             .height(110.dp)
             .clip(RoundedCornerShape(18.dp)),
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = if (activeFlowBorder.alpha > 0.01f) BorderStroke(0.8.dp, activeFlowBorder) else null
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             MiniAreaSparkline(
@@ -1318,7 +1344,8 @@ private fun QuickBentoPill(
             .tactileClickable(enabled = enabled, pressedScale = 0.965f, onClick = onClick)
             .graphicsLayer { alpha = if (enabled || loading) 1f else 0.50f },
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = specularCardBorder()
     ) {
         Row(
             modifier = Modifier

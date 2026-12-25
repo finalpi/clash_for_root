@@ -2,6 +2,8 @@ package com.finalpi.clashformagisk.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -9,6 +11,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,13 +33,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.FactCheck
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.FactCheck
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Router
 import androidx.compose.material.icons.rounded.Schedule
@@ -70,7 +74,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -90,6 +97,7 @@ import com.finalpi.clashformagisk.ui.components.ConnectedButtonGroup
 import com.finalpi.clashformagisk.ui.components.ConnectedOption
 import com.finalpi.clashformagisk.ui.components.SheetToastPortal
 import com.finalpi.clashformagisk.ui.components.TonalCard
+import com.finalpi.clashformagisk.ui.components.specularCardBorder
 import com.finalpi.clashformagisk.ui.components.tactileClickable
 import kotlinx.coroutines.flow.StateFlow
 
@@ -221,75 +229,112 @@ fun AdvancedScreen(
                     } else {
                         stringResource(R.string.adv_override_off_summary)
                     }
+                    val heroBg by animateColorAsState(
+                        targetValue = if (enabled) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+                        else MaterialTheme.colorScheme.surfaceContainerLow,
+                        animationSpec = AppMotion.effects(260),
+                        label = "advHeroBg"
+                    )
+                    val heroBorderColor by animateColorAsState(
+                        targetValue = if (enabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.44f)
+                        else Color.Transparent,
+                        animationSpec = AppMotion.effects(260),
+                        label = "advHeroBorder"
+                    )
+                    val heroIconScale by animateFloatAsState(
+                        targetValue = if (enabled) 1.08f else 1f,
+                        animationSpec = AppMotion.expressiveBloom(),
+                        label = "advHeroIconScale"
+                    )
+                    val glowTint = MaterialTheme.colorScheme.primary
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(26.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = if (enabled) {
-                            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f))
-                        } else null
+                        color = heroBg,
+                        border = if (heroBorderColor.alpha > 0.01f) BorderStroke(1.1.dp, heroBorderColor) else specularCardBorder()
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(RoundedCornerShape(13.dp))
-                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.AutoFixHigh,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(21.dp)
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            if (enabled) {
+                                Canvas(modifier = Modifier.matchParentSize()) {
+                                    val c = Offset(size.width * 0.88f, size.height * 0.18f)
+                                    val r = maxOf(size.width * 0.48f, size.height * 0.95f)
+                                    drawCircle(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(glowTint.copy(alpha = 0.16f), Color.Transparent),
+                                            center = c,
+                                            radius = r
+                                        ),
+                                        radius = r,
+                                        center = c
                                     )
                                 }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = stringResource(R.string.adv_override_title),
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = summary,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (enabled) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Switch(
-                                    checked = enabled,
-                                    enabled = !overrideState.saving && !state.busy && state.hasRoot,
-                                    onCheckedChange = onToggleOverrideEnabled
-                                )
                             }
-
-                            FilledTonalButton(
-                                onClick = onOpenOverrideEditor,
-                                enabled = state.hasRoot,
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(44.dp),
-                                shape = RoundedCornerShape(14.dp)
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Text(stringResource(R.string.adv_override_open_btn))
-                                Spacer(Modifier.width(4.dp))
-                                Icon(
-                                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .graphicsLayer {
+                                                scaleX = heroIconScale
+                                                scaleY = heroIconScale
+                                            }
+                                            .clip(RoundedCornerShape(13.dp))
+                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.AutoFixHigh,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(21.dp)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = stringResource(R.string.adv_override_title),
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = summary,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (enabled) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Switch(
+                                        checked = enabled,
+                                        enabled = !overrideState.saving && !state.busy && state.hasRoot,
+                                        onCheckedChange = onToggleOverrideEnabled
+                                    )
+                                }
+
+                                FilledTonalButton(
+                                    onClick = onOpenOverrideEditor,
+                                    enabled = state.hasRoot,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(44.dp),
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Text(stringResource(R.string.adv_override_open_btn))
+                                    Spacer(Modifier.width(4.dp))
+                                    Icon(
+                                        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -407,20 +452,30 @@ fun AdvancedScreen(
                                 ) {
                                     listOf("100M", "150M", "256M", "512M").forEach { preset ->
                                         val selected = memcgLimitDraft.equals(preset, ignoreCase = true)
+                                        val chipBg by animateColorAsState(
+                                            targetValue = if (selected) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            animationSpec = AppMotion.effects(170),
+                                            label = "memPresetBg"
+                                        )
+                                        val chipFg by animateColorAsState(
+                                            targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            animationSpec = AppMotion.effects(170),
+                                            label = "memPresetFg"
+                                        )
                                         Surface(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(999.dp))
                                                 .tactileClickable(pressedScale = 0.95f) { memcgLimitDraft = preset },
                                             shape = RoundedCornerShape(999.dp),
-                                            color = if (selected) MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.surfaceContainerHigh
+                                            color = chipBg
                                         ) {
                                             Text(
                                                 text = preset,
                                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                                 style = MaterialTheme.typography.labelMedium,
-                                                color = if (selected) MaterialTheme.colorScheme.onPrimary
-                                                else MaterialTheme.colorScheme.onSurfaceVariant
+                                                color = chipFg
                                             )
                                         }
                                     }
@@ -519,7 +574,7 @@ fun AdvancedScreen(
                                 shape = RoundedCornerShape(14.dp),
                                 contentPadding = PaddingValues(horizontal = 10.dp)
                             ) {
-                                Icon(Icons.Rounded.FactCheck, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.AutoMirrored.Rounded.FactCheck, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(5.dp))
                                 Text(stringResource(R.string.adv_check_config_btn), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -548,13 +603,15 @@ fun AdvancedScreen(
                 exit = slideOutVertically(AppMotion.defaultSpatial()) { it } + fadeOut(AppMotion.effects(140)),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(22.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
-                    shadowElevation = 6.dp
+                    border = specularCardBorder(accent = MaterialTheme.colorScheme.primary),
+                    shadowElevation = 10.dp
                 ) {
                     Box(
                         modifier = Modifier

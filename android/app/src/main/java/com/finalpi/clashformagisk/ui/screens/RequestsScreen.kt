@@ -13,9 +13,11 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,7 +25,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -74,6 +78,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.finalpi.clashformagisk.R
@@ -90,12 +95,14 @@ import com.finalpi.clashformagisk.ui.components.BloomPowerButton
 import com.finalpi.clashformagisk.ui.components.ConnectedButtonGroup
 import com.finalpi.clashformagisk.ui.components.ConnectedOption
 import com.finalpi.clashformagisk.ui.components.SheetToastPortal
+import com.finalpi.clashformagisk.ui.components.SlidingPillTabs
 import com.finalpi.clashformagisk.ui.components.StatusPulseDot
 import com.finalpi.clashformagisk.ui.components.TonalCard
 import com.finalpi.clashformagisk.ui.components.formatBytes
 import com.finalpi.clashformagisk.ui.components.formatBytesPerSecCompact
 import com.finalpi.clashformagisk.ui.components.formatClockTime
 import com.finalpi.clashformagisk.ui.components.formatElapsedCompact
+import com.finalpi.clashformagisk.ui.components.specularCardBorder
 import com.finalpi.clashformagisk.ui.components.tactileClickable
 import kotlinx.coroutines.flow.StateFlow
 
@@ -111,6 +118,8 @@ fun RequestsScreen(
     hasRoot: Boolean,
     connectionsFlow: StateFlow<ConnectionsUiState>,
     trafficFlow: StateFlow<TrafficState>,
+    listState: LazyListState = rememberLazyListState(),
+    bottomContentPadding: Dp = 28.dp,
     onTogglePaused: () -> Unit,
     onSetFilterTab: (ConnectionFilterTab) -> Unit,
     onSetRouteFilter: (ConnectionRouteFilter) -> Unit,
@@ -379,6 +388,7 @@ fun RequestsScreen(
                     serviceTransition = serviceTransition,
                     busy = busy,
                     hasRoot = hasRoot,
+                    bottomContentPadding = bottomContentPadding,
                     onStartService = onStartService
                 )
             } else {
@@ -403,9 +413,9 @@ fun RequestsScreen(
 
                     Spacer(Modifier.height(6.dp))
 
-                    // M3 Expressive Connected Tab Strip (Active / Closed / All)
+                    // Physics-Driven Sliding Capsule Tab Strip (Active / Closed / All)
                     Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                        ConnectedButtonGroup(
+                        SlidingPillTabs(
                             options = listOf(
                                 ConnectedOption(
                                     ConnectionFilterTab.ACTIVE,
@@ -422,10 +432,8 @@ fun RequestsScreen(
                             ),
                             selected = connState.filterTab,
                             onSelect = onSetFilterTab,
-                            outerRadius = 15.dp,
-                            innerRadius = 5.dp,
-                            itemHeight = 38.dp,
-                            unselectedContainer = MaterialTheme.colorScheme.surfaceContainerLow
+                            height = 39.dp,
+                            cornerRadius = 15.dp
                         )
                     }
 
@@ -498,8 +506,9 @@ fun RequestsScreen(
                         }
                     } else {
                         LazyColumn(
+                            state = listState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 28.dp),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = bottomContentPadding),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(filteredList, key = { it.id }) { item ->
@@ -536,7 +545,8 @@ private fun RequestsTelemetryRibbon(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = specularCardBorder(accent = if (paused) MaterialTheme.colorScheme.tertiary else null)
     ) {
         Row(
             modifier = Modifier
@@ -721,14 +731,31 @@ private fun ConnectionRequestCard(
             .clip(RoundedCornerShape(20.dp))
             .tactileClickable(pressedScale = 0.985f, onClick = onClick),
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = specularCardBorder(
+            accent = if (item.active && item.totalSpeed >= 512L) routeTint else null
+        )
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .height(IntrinsicSize.Min)
         ) {
+            // Crisp Proxyman/Surge-style left semantic route accent bar
+            Box(
+                modifier = Modifier
+                    .padding(start = 5.dp, top = 10.dp, bottom = 10.dp)
+                    .width(3.dp)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(routeTint.copy(alpha = if (item.active) 0.88f else 0.38f))
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 9.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
             // Top Row: Route Accent Dot + Host:Port + Live Speed / Protocol Pill
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -841,6 +868,7 @@ private fun ConnectionRequestCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
                 )
+            }
             }
         }
     }
@@ -1119,18 +1147,20 @@ private fun RequestsStoppedHero(
     serviceTransition: String?,
     busy: Boolean,
     hasRoot: Boolean,
+    bottomContentPadding: Dp = 28.dp,
     onStartService: () -> Unit
 ) {
     val isStarting = serviceTransition == "start" || serviceTransition == "restart"
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 28.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = bottomContentPadding)
     ) {
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(30.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = specularCardBorder(accent = if (isStarting) MaterialTheme.colorScheme.tertiary else null)
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
                     BloomCardBackdrop(

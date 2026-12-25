@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutLinearInEasing
@@ -42,6 +43,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -51,6 +53,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -89,6 +92,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -114,9 +118,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -132,6 +138,7 @@ import com.finalpi.clashformagisk.data.ToastEvent
 import com.finalpi.clashformagisk.data.ToastTone
 import com.finalpi.clashformagisk.ui.theme.AppColors
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.BreakIterator
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -272,9 +279,44 @@ fun buildScallopedCookiePath(
 }
 
 /**
- * FlClash-inspired Bloom Glow Backdrop:
- * A luminous 6-lobed scalloped radial aurora shape anchored behind the Hero power button,
- * expanding and rotating smoothly when Mihomo runs or starts.
+ * Precision top-lit specular rim border:
+ * - Obsidian Dark: ultra-subtle vertical highlight (white 9.5% -> 2%) for frosted OLED depth.
+ * - Porcelain Light: crisp architectural hairline outline.
+ * - Optional [accent]: softly tinted specular rim for active / hero cards.
+ */
+@Composable
+fun specularCardBorder(
+    accent: Color? = null,
+    width: Dp = 0.75.dp
+): BorderStroke {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val brush = when {
+        accent != null -> Brush.verticalGradient(
+            colors = listOf(
+                accent.copy(alpha = if (isDark) 0.44f else 0.34f),
+                accent.copy(alpha = if (isDark) 0.14f else 0.12f)
+            )
+        )
+        isDark -> Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.095f),
+                Color.White.copy(alpha = 0.02f)
+            )
+        )
+        else -> Brush.verticalGradient(
+            colors = listOf(
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f),
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.36f)
+            )
+        )
+    }
+    return BorderStroke(width, brush)
+}
+
+/**
+ * FlClash-inspired Dual-Orb Bloom Glow Backdrop:
+ * A luminous 6-lobed scalloped primary aurora paired with a softly counter-orbiting secondary orb.
+ * Pauses infinite rotation completely when idle so stopped state consumes zero GPU frames.
  */
 @Composable
 fun BloomCardBackdrop(
@@ -285,20 +327,25 @@ fun BloomCardBackdrop(
 ) {
     val active = running || transitioning
     val openProgress by animateFloatAsState(
-        targetValue = if (running) 1f else if (transitioning) 0.65f else 0f,
+        targetValue = if (running) 1f else if (transitioning) 0.68f else 0f,
         animationSpec = tween(durationMillis = 680, easing = AppMotion.emphasizedDecelerate),
         label = "bloomBackdropOpen"
     )
-    val infiniteTransition = rememberInfiniteTransition(label = "bloomBackdropSpin")
-    val ambientSpin by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (transitioning) 6000 else 28000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "bloomSpinDeg"
-    )
+    val ambientSpin = if (active) {
+        val infiniteTransition = rememberInfiniteTransition(label = "bloomBackdropSpin")
+        val deg by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = if (transitioning) 6000 else 28000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "bloomSpinDeg"
+        )
+        deg
+    } else {
+        -28f
+    }
     val tintColor by animateColorAsState(
         targetValue = when {
             transitioning -> MaterialTheme.colorScheme.tertiary
@@ -318,8 +365,8 @@ fun BloomCardBackdrop(
         val openRadius = max(size.width * 0.56f, minDim * 0.85f)
         val radius = restRadius + (openRadius - restRadius) * openProgress
 
-        val centerAlpha = if (active) 0.20f else 0.08f
-        val edgeAlpha = if (active) 0.035f else 0.01f
+        val centerAlpha = if (active) 0.22f else 0.08f
+        val edgeAlpha = if (active) 0.03f else 0.01f
 
         val center = Offset(anchorX - size.width * 0.04f * openProgress, anchorY)
         val shapePath = buildScallopedCookiePath(
@@ -330,19 +377,40 @@ fun BloomCardBackdrop(
             morphProgress = openProgress
         )
 
-        val angle = if (active) ambientSpin else -28f
-        rotate(degrees = angle, pivot = center) {
+        rotate(degrees = ambientSpin, pivot = center) {
             drawPath(
                 path = shapePath,
                 brush = Brush.radialGradient(
                     colors = listOf(
                         tintColor.copy(alpha = centerAlpha),
-                        secondaryColor.copy(alpha = centerAlpha * 0.45f),
+                        secondaryColor.copy(alpha = centerAlpha * 0.46f),
                         tintColor.copy(alpha = edgeAlpha)
                     ),
                     center = center,
-                    radius = radius * 1.15f
+                    radius = radius * 1.18f
                 )
+            )
+        }
+
+        // Secondary softly counter-orbiting aurora orb for rich dimensional depth while live
+        if (openProgress > 0.04f) {
+            val orbitRad = (-ambientSpin * 0.65f) * (PI / 180.0)
+            val secCenter = Offset(
+                x = size.width * 0.22f + (minDim * 0.12f * cos(orbitRad)).toFloat(),
+                y = size.height * 0.28f + (minDim * 0.08f * sin(orbitRad)).toFloat()
+            )
+            val secRadius = minDim * 0.56f * openProgress
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        secondaryColor.copy(alpha = 0.13f * openProgress),
+                        Color.Transparent
+                    ),
+                    center = secCenter,
+                    radius = secRadius
+                ),
+                radius = secRadius,
+                center = secCenter
             )
         }
     }
@@ -350,11 +418,11 @@ fun BloomCardBackdrop(
 
 /**
  * FlClash-inspired Material 3 Expressive Bloom Power Button:
- * - Stopped: Crisp circular primary button with centered power icon.
- * - Transitioning (starting/stopping/restarting): Continuously rotates a 9-lobed scalloped cookie
- *   with a sleek orbiting progress ring around the floating inner disc.
- * - Running: Elastic-blooms into a rotating 9-lobed scalloped cookie with a raised inner card disc
- *   and primary power icon (identical tactile delight to FlClash's BloomStartToggle).
+ * - Stopped: Crisp circular primary button with a subtle ambient breathing halo inviting tap.
+ * - Start Activation: Emits an elastic expanding Shockwave Ripple Ring beyond the button boundary.
+ * - Transitioning: Continuously rotates a 9-lobed scalloped cookie with an orbiting progress arc.
+ * - Running: Elastic-blooms into a rotating 9-lobed scalloped cookie with luminous outer glow halo
+ *   and raised inner card disc.
  */
 @Composable
 fun BloomPowerButton(
@@ -383,25 +451,64 @@ fun BloomPowerButton(
         label = "bloomDiscMorph"
     )
 
-    val infiniteTransition = rememberInfiniteTransition(label = "bloomButtonSpin")
-    val spinDeg by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (transitioning) 2600 else 18000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "bloomBtnSpinDeg"
-    )
-    val arcSweepStart by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1100, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "bloomArcStart"
-    )
+    // Shockwave burst when transitioning into running state
+    val shockwave = remember { Animatable(1f) }
+    var prevRunning by remember { mutableStateOf(running) }
+    LaunchedEffect(running) {
+        if (running && !prevRunning) {
+            shockwave.snapTo(0f)
+            shockwave.animateTo(1f, animationSpec = tween(720, easing = AppMotion.emphasizedDecelerate))
+        }
+        prevRunning = running
+    }
+
+    val spinDeg = if (running || transitioning) {
+        val spinTransition = rememberInfiniteTransition(label = "bloomButtonSpin")
+        val deg by spinTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = if (transitioning) 2600 else 18000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "bloomBtnSpinDeg"
+        )
+        deg
+    } else {
+        0f
+    }
+
+    val arcSweepStart = if (transitioning) {
+        val arcTransition = rememberInfiniteTransition(label = "bloomArcSpin")
+        val deg by arcTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1100, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "bloomArcStart"
+        )
+        deg
+    } else {
+        0f
+    }
+
+    val standbyBreath = if (!running && !transitioning && enabled) {
+        val breathTransition = rememberInfiniteTransition(label = "bloomStandbyBreath")
+        val v by breathTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2600, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "standbyBreathVal"
+        )
+        v
+    } else {
+        0f
+    }
 
     val outerColor by animateColorAsState(
         targetValue = when {
@@ -428,21 +535,60 @@ fun BloomPowerButton(
                 scaleX = pressScale
                 scaleY = pressScale
                 alpha = if (enabled || transitioning) 1f else 0.55f
-            }
-            .clip(CircleShape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = ripple(bounded = false, radius = size / 2),
-                enabled = enabled && !transitioning
-            ) {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                onClick()
+                clip = false
             },
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        // Unclipped ambient glow halo + shockwave + scalloped cookie layer
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { clip = false }
+        ) {
             val center = Offset(this.size.width / 2f, this.size.height / 2f)
             val maxR = this.size.minDimension / 2f
+
+            // 1. Subtle ambient breathing ring while stopped (gentle tap affordance)
+            if (!running && !transitioning && enabled) {
+                val breathR = maxR * (0.86f + 0.22f * standbyBreath)
+                drawCircle(
+                    color = outerColor.copy(alpha = 0.24f * (1f - standbyBreath)),
+                    radius = breathR,
+                    center = center,
+                    style = Stroke(width = 2.dp.toPx())
+                )
+            }
+
+            // 2. Soft luminous outer aura when active
+            if (cookieProgress > 0.05f) {
+                val glowR = maxR * (1.28f + 0.08f * cookieProgress.coerceAtLeast(0f))
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            outerColor.copy(alpha = 0.28f * cookieProgress.coerceIn(0f, 1f)),
+                            Color.Transparent
+                        ),
+                        center = center,
+                        radius = glowR
+                    ),
+                    radius = glowR,
+                    center = center
+                )
+            }
+
+            // 3. Expanding Shockwave Ripple Ring on Start!
+            val sw = shockwave.value
+            if (sw in 0.001f..0.995f) {
+                val swR = maxR * (0.85f + 0.72f * sw)
+                drawCircle(
+                    color = outerColor.copy(alpha = 0.42f * (1f - sw)),
+                    radius = swR,
+                    center = center,
+                    style = Stroke(width = (3.4f * (1f - sw * 0.65f)).dp.toPx())
+                )
+            }
+
+            // 4. 9-lobed Scalloped Cookie Body
             val baseR = maxR * (0.82f + 0.11f * cookieProgress.coerceAtLeast(0f))
             val path = buildScallopedCookiePath(
                 center = center,
@@ -456,9 +602,9 @@ fun BloomPowerButton(
                 drawPath(path = path, color = outerColor)
             }
 
+            // 5. Raised Inner Card Disc
             if (discProgress > 0.01f) {
                 val discR = maxR * 0.58f * discProgress.coerceIn(0f, 1.08f)
-                // Soft inner disc elevation shadow
                 drawCircle(
                     color = Color.Black.copy(alpha = 0.14f * discProgress.coerceIn(0f, 1f)),
                     radius = discR + 2f,
@@ -471,7 +617,7 @@ fun BloomPowerButton(
                 )
             }
 
-            // Crisp orbiting progress arc while starting / stopping / restarting
+            // 6. Crisp Orbiting Progress Arc while starting / stopping / restarting
             if (transitioning) {
                 val arcR = maxR * 0.44f
                 drawArc(
@@ -486,20 +632,36 @@ fun BloomPowerButton(
             }
         }
 
-        AnimatedContent(
-            targetState = transitioning,
-            transitionSpec = {
-                (fadeIn(AppMotion.effects(160)) + scaleIn(AppMotion.fastSpatial(), 0.78f)) togetherWith
-                    (fadeOut(AppMotion.effects(120)) + scaleOut(AppMotion.fastSpatial(), 0.78f))
-            },
-            label = "bloomPowerGlyph"
-        ) { busy ->
-            Icon(
-                imageVector = Icons.Rounded.PowerSettingsNew,
-                contentDescription = stringResource(if (running) R.string.action_stop else R.string.action_start),
-                tint = if (busy) outerColor.copy(alpha = 0.65f) else iconTint,
-                modifier = Modifier.size(size * 0.34f)
-            )
+        // Bounded circular touch target & Material ripple overlay
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(CircleShape)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = ripple(bounded = false, radius = size / 2),
+                    enabled = enabled && !transitioning
+                ) {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onClick()
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            AnimatedContent(
+                targetState = transitioning,
+                transitionSpec = {
+                    (fadeIn(AppMotion.effects(160)) + scaleIn(AppMotion.fastSpatial(), 0.78f)) togetherWith
+                        (fadeOut(AppMotion.effects(120)) + scaleOut(AppMotion.fastSpatial(), 0.78f))
+                },
+                label = "bloomPowerGlyph"
+            ) { busy ->
+                Icon(
+                    imageVector = Icons.Rounded.PowerSettingsNew,
+                    contentDescription = stringResource(if (running) R.string.action_stop else R.string.action_start),
+                    tint = if (busy) outerColor.copy(alpha = 0.65f) else iconTint,
+                    modifier = Modifier.size(size * 0.34f)
+                )
+            }
         }
     }
 }
@@ -642,7 +804,7 @@ fun Modifier.tactileClickable(
 }
 
 /**
- * Borderless Material 3 tonal surface card with plush concentric geometry.
+ * Precision Material 3 tonal surface card with plush concentric geometry and top-lit specular edge.
  */
 @Composable
 fun TonalCard(
@@ -650,12 +812,14 @@ fun TonalCard(
     cornerRadius: Dp = 26.dp,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     contentPadding: Dp = 18.dp,
+    border: BorderStroke? = specularCardBorder(),
     content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(cornerRadius),
         color = containerColor,
+        border = border,
         tonalElevation = 0.dp
     ) {
         Column(
@@ -769,6 +933,11 @@ fun <T> ConnectedButtonGroup(
                 animationSpec = AppMotion.effects(200),
                 label = "connFg"
             )
+            val iconScale by animateFloatAsState(
+                targetValue = if (isSelected) 1.10f else 1f,
+                animationSpec = AppMotion.fastSpatial(),
+                label = "connIconScale"
+            )
 
             val shape = RoundedCornerShape(
                 topStart = startRadius,
@@ -802,7 +971,12 @@ fun <T> ConnectedButtonGroup(
                             imageVector = option.icon,
                             contentDescription = null,
                             tint = fgColor,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier
+                                .size(18.dp)
+                                .graphicsLayer {
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                }
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
@@ -826,7 +1000,12 @@ fun <T> ConnectedButtonGroup(
                                 imageVector = option.icon,
                                 contentDescription = null,
                                 tint = fgColor,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .graphicsLayer {
+                                        scaleX = iconScale
+                                        scaleY = iconScale
+                                    }
                             )
                             Spacer(Modifier.width(5.dp))
                         }
@@ -839,6 +1018,127 @@ fun <T> ConnectedButtonGroup(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Physics-Driven Sliding Capsule Segmented Control (inspired by iOS 26 / Mihomo Party / FlClash):
+ * The active pill glides smoothly across slots with spring physics rather than popping in place.
+ */
+@Composable
+fun <T> SlidingPillTabs(
+    options: List<ConnectedOption<T>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    height: Dp = 40.dp,
+    cornerRadius: Dp = 15.dp,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow
+) {
+    if (options.isEmpty()) return
+    val haptics = LocalHapticFeedback.current
+    val selectedIndex = options.indexOfFirst { it.key == selected }.coerceAtLeast(0)
+    val pad = 3.dp
+    val pillRadius = (cornerRadius - pad).coerceAtLeast(8.dp)
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.52f },
+        shape = RoundedCornerShape(cornerRadius),
+        color = containerColor,
+        border = specularCardBorder()
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(pad)
+        ) {
+            val slotWidth = maxWidth / options.size
+            val indicatorOffset by animateDpAsState(
+                targetValue = slotWidth * selectedIndex,
+                animationSpec = AppMotion.expressiveBloom(),
+                label = "slidingTabOffset"
+            )
+
+            // Gliding active pill capsule
+            Surface(
+                modifier = Modifier
+                    .offset(x = indicatorOffset)
+                    .width(slotWidth)
+                    .fillMaxHeight(),
+                shape = RoundedCornerShape(pillRadius),
+                color = MaterialTheme.colorScheme.primary,
+                shadowElevation = 2.dp
+            ) {}
+
+            // Foreground interactive labels
+            Row(modifier = Modifier.fillMaxSize()) {
+                options.forEach { option ->
+                    val isSelected = option.key == selected
+                    val fg by animateColorAsState(
+                        targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        animationSpec = AppMotion.effects(180),
+                        label = "slidingTabFg"
+                    )
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (isSelected) 1.08f else 1f,
+                        animationSpec = AppMotion.fastSpatial(),
+                        label = "slidingTabIcon"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(pillRadius))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                enabled = enabled
+                            ) {
+                                if (!isSelected) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelect(option.key)
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier.padding(horizontal = 6.dp)
+                        ) {
+                            if (option.icon != null) {
+                                Icon(
+                                    imageVector = option.icon,
+                                    contentDescription = null,
+                                    tint = fg,
+                                    modifier = Modifier
+                                        .size(15.dp)
+                                        .graphicsLayer {
+                                            scaleX = iconScale
+                                            scaleY = iconScale
+                                        }
+                                )
+                                Spacer(Modifier.width(4.dp))
+                            }
+                            Text(
+                                text = option.label,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = fg,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -1012,7 +1312,7 @@ fun LatencyPill(
     val tint by animateColorAsState(targetTint, AppMotion.effects(200), label = "latencyTint")
 
     Surface(
-        modifier = modifier,
+        modifier = modifier.animateContentSize(AppMotion.fastSpatial()),
         shape = RoundedCornerShape(999.dp),
         color = tint.copy(alpha = 0.14f)
     ) {
@@ -1020,29 +1320,39 @@ fun LatencyPill(
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp),
             contentAlignment = Alignment.Center
         ) {
-            if (loading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(12.dp),
-                    strokeWidth = 1.8.dp,
-                    color = tint
-                )
-            } else {
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = tint,
-                    maxLines = 1
-                )
+            AnimatedContent(
+                targetState = if (loading) "__loading__" else text,
+                transitionSpec = {
+                    (fadeIn(AppMotion.effects(160)) + scaleIn(AppMotion.fastSpatial(), 0.86f)) togetherWith
+                        (fadeOut(AppMotion.effects(110)) + scaleOut(AppMotion.fastSpatial(), 0.86f))
+                },
+                label = "latencyPillContent"
+            ) { stateText ->
+                if (stateText == "__loading__") {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(12.dp),
+                        strokeWidth = 1.8.dp,
+                        color = tint
+                    )
+                } else {
+                    Text(
+                        text = stateText,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = tint,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
 }
 
 /**
- * Single-series monotone cubic-Bezier area chart (FlClash NetworkSpeedCard signature visual).
+ * Single-series monotone cubic-Bezier area chart (FlClash NetworkSpeedCard signature visual)
+ * enhanced with subtle hairline gridlines, soft glow under-stroke, and a pulsing live-head dot.
  */
 @Composable
 fun MiniAreaSparkline(
@@ -1056,23 +1366,51 @@ fun MiniAreaSparkline(
         animationSpec = AppMotion.effects(380),
         label = "miniChartScale"
     )
+    val latestValue = history.lastOrNull() ?: 0L
+    val hasActiveFlow = latestValue > 0L
+    val headPulse = if (hasActiveFlow) {
+        val pulseTransition = rememberInfiniteTransition(label = "sparkHeadPulse")
+        val p by pulseTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "sparkHeadPulseVal"
+        )
+        p
+    } else {
+        0f
+    }
+    val guideColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.08f)
 
     Canvas(modifier = modifier) {
         val width = size.width
         val height = size.height
         if (width <= 1f || height <= 1f) return@Canvas
+        val padRight = 8.dp.toPx()
+        val chartWidth = (width - padRight).coerceAtLeast(1f)
         val padTop = height * 0.22f
-        val usableHeight = (height - padTop - 2f).coerceAtLeast(1f)
+        val usableHeight = (height - padTop - 4f).coerceAtLeast(1f)
         val maxVal = animatedMax.coerceAtLeast(4096f)
+
+        // Subtle telemetry reference hairlines
+        val midY = padTop + usableHeight * 0.45f
+        val lowY = padTop + usableHeight * 0.85f
+        drawLine(guideColor, Offset(0f, midY), Offset(width, midY), strokeWidth = 1f)
+        drawLine(guideColor, Offset(0f, lowY), Offset(width, lowY), strokeWidth = 1f)
 
         val values = if (history.isEmpty()) listOf(0L, 0L) else history
         val linePath = Path()
+        val endPoint: Offset
         if (values.size == 1) {
             val y = padTop + usableHeight - (values[0] / maxVal).coerceIn(0f, 1f) * usableHeight
             linePath.moveTo(0f, y)
-            linePath.lineTo(width, y)
+            linePath.lineTo(chartWidth, y)
+            endPoint = Offset(chartWidth, y)
         } else {
-            val stepX = width / (values.size - 1).coerceAtLeast(1)
+            val stepX = chartWidth / (values.size - 1).coerceAtLeast(1)
             val points = values.mapIndexed { idx, v ->
                 Offset(
                     x = idx * stepX,
@@ -1086,11 +1424,12 @@ fun MiniAreaSparkline(
                 val cx = (p0.x + p1.x) / 2f
                 linePath.cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
             }
+            endPoint = points.last()
         }
 
         val fillPath = Path().apply {
             addPath(linePath)
-            lineTo(width, height)
+            lineTo(endPoint.x, height)
             lineTo(0f, height)
             close()
         }
@@ -1098,15 +1437,52 @@ fun MiniAreaSparkline(
         drawPath(
             path = fillPath,
             brush = Brush.verticalGradient(
-                colors = listOf(lineColor.copy(alpha = 0.24f), lineColor.copy(alpha = 0.02f)),
+                colors = listOf(
+                    lineColor.copy(alpha = if (hasActiveFlow) 0.28f else 0.18f),
+                    lineColor.copy(alpha = 0.015f)
+                ),
                 startY = padTop,
                 endY = height
             )
         )
+        // Soft ambient glow under-stroke
         drawPath(
             path = linePath,
-            color = lineColor.copy(alpha = 0.74f),
-            style = Stroke(width = 3.2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            color = lineColor.copy(alpha = if (hasActiveFlow) 0.20f else 0.10f),
+            style = Stroke(width = 7.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+        // Crisp primary curve
+        drawPath(
+            path = linePath,
+            color = lineColor.copy(alpha = 0.84f),
+            style = Stroke(width = 3.0f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+
+        // Luminous pulsing live-head point at the latest sample
+        if (hasActiveFlow) {
+            val haloR = (5.5f + 4.5f * headPulse).dp.toPx()
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        lineColor.copy(alpha = 0.38f * (1f - headPulse * 0.45f)),
+                        Color.Transparent
+                    ),
+                    center = endPoint,
+                    radius = haloR
+                ),
+                radius = haloR,
+                center = endPoint
+            )
+        }
+        drawCircle(
+            color = lineColor,
+            radius = 3.1.dp.toPx(),
+            center = endPoint
+        )
+        drawCircle(
+            color = Color.White.copy(alpha = if (hasActiveFlow) 0.88f else 0.45f),
+            radius = 1.4.dp.toPx(),
+            center = endPoint
         )
     }
 }
@@ -1338,10 +1714,10 @@ fun SheetToastPortal() {
 }
 
 /**
- * Flagship Dynamic Floating Top Pill Toast (inspired by iOS Dynamic Island + Zashboard Mobile Toast):
+ * Flagship Dynamic Floating Top Pill Toast (inspired by iOS Dynamic Island + Mihomo Party + Sonner):
  * - Floats below the status bar so it NEVER covers bottom navigation, FABs, or save bars.
- * - Semantic animated icon badge (Success / Info / Warning / Error) synced cleanly during morphs.
- * - Smoothly morphs size & content in-place on rapid taps (zero slow Snackbar queueing!) & swipe-up dismiss.
+ * - Semantic animated icon badge synced cleanly during rapid morphs.
+ * - Real elastic finger-tracking upward swipe dismiss + subtle 2dp countdown progress hairline.
  */
 @Composable
 fun FloatingPillToastHost(
@@ -1355,10 +1731,20 @@ fun FloatingPillToastHost(
         displayToast = toast
     }
 
+    val dragOffsetY = remember { Animatable(0f) }
+    val countdownProgress = remember { Animatable(1f) }
+    val scope = rememberCoroutineScope()
+    val dismissThresholdPx = with(LocalDensity.current) { -36.dp.toPx() }
+
     LaunchedEffect(toast?.id) {
         val active = toast ?: return@LaunchedEffect
+        dragOffsetY.snapTo(0f)
         val durationMs = if (active.tone == ToastTone.ERROR || active.tone == ToastTone.WARNING) 3400L else 2300L
-        delay(durationMs)
+        countdownProgress.snapTo(1f)
+        countdownProgress.animateTo(
+            targetValue = 0f,
+            animationSpec = tween(durationMillis = durationMs.toInt(), easing = LinearEasing)
+        )
         onDismiss(active.id)
     }
 
@@ -1393,68 +1779,115 @@ fun FloatingPillToastHost(
             Surface(
                 modifier = Modifier
                     .widthIn(min = 136.dp, max = 356.dp)
+                    .graphicsLayer {
+                        translationY = dragOffsetY.value
+                        val liftAlpha = (1f + dragOffsetY.value / 140f).coerceIn(0.45f, 1f)
+                        alpha = liftAlpha
+                    }
                     .animateContentSize(animationSpec = AppMotion.defaultSpatial())
                     .pointerInput(current.id) {
-                        detectVerticalDragGestures { _, dragAmount ->
-                            if (dragAmount < -10f) onDismiss(current.id)
-                        }
+                        detectVerticalDragGestures(
+                            onDragEnd = {
+                                if (dragOffsetY.value <= dismissThresholdPx) {
+                                    onDismiss(current.id)
+                                } else {
+                                    scope.launch {
+                                        dragOffsetY.animateTo(0f, animationSpec = AppMotion.expressiveBloom())
+                                    }
+                                }
+                            },
+                            onDragCancel = {
+                                scope.launch {
+                                    dragOffsetY.animateTo(0f, animationSpec = AppMotion.expressiveBloom())
+                                }
+                            },
+                            onVerticalDrag = { _, dragAmount ->
+                                scope.launch {
+                                    val next = dragOffsetY.value + dragAmount
+                                    // Free upward tracking, gentle rubber-band resistance downward
+                                    val clamped = if (next > 0f) next * 0.25f else next.coerceAtLeast(-110f)
+                                    dragOffsetY.snapTo(clamped)
+                                }
+                            }
+                        )
                     }
                     .clip(RoundedCornerShape(999.dp))
                     .clickable { onDismiss(current.id) },
                 shape = RoundedCornerShape(999.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                shadowElevation = 12.dp,
-                border = BorderStroke(0.9.dp, borderAccent.copy(alpha = 0.34f))
+                shadowElevation = 14.dp,
+                border = BorderStroke(0.9.dp, borderAccent.copy(alpha = 0.36f))
             ) {
-                AnimatedContent(
-                    targetState = current,
-                    transitionSpec = {
-                        (fadeIn(AppMotion.effects(180)) +
-                            slideInVertically(AppMotion.fastSpatial()) { it / 3 } +
-                            scaleIn(AppMotion.fastSpatial(), initialScale = 0.94f)) togetherWith
-                            (fadeOut(AppMotion.effects(110)) +
-                                slideOutVertically(AppMotion.effects(110)) { -it / 3 })
-                    },
-                    label = "toastPillMorph"
-                ) { item ->
-                    val itemAccent = when (item.tone) {
-                        ToastTone.SUCCESS -> MaterialTheme.colorScheme.primary
-                        ToastTone.INFO -> MaterialTheme.colorScheme.secondary
-                        ToastTone.WARNING -> MaterialTheme.colorScheme.tertiary
-                        ToastTone.ERROR -> MaterialTheme.colorScheme.error
-                    }
-                    val itemIcon = when (item.tone) {
-                        ToastTone.SUCCESS -> Icons.Rounded.CheckCircle
-                        ToastTone.INFO -> Icons.Rounded.Bolt
-                        ToastTone.WARNING -> Icons.Rounded.WarningAmber
-                        ToastTone.ERROR -> Icons.Rounded.ErrorOutline
-                    }
-                    Row(
-                        modifier = Modifier.padding(start = 10.dp, end = 16.dp, top = 9.dp, bottom = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(26.dp)
-                                .clip(CircleShape)
-                                .background(itemAccent.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center
+                Box {
+                    AnimatedContent(
+                        targetState = current,
+                        transitionSpec = {
+                            (fadeIn(AppMotion.effects(180)) +
+                                slideInVertically(AppMotion.fastSpatial()) { it / 3 } +
+                                scaleIn(AppMotion.fastSpatial(), initialScale = 0.94f)) togetherWith
+                                (fadeOut(AppMotion.effects(110)) +
+                                    slideOutVertically(AppMotion.effects(110)) { -it / 3 })
+                        },
+                        label = "toastPillMorph"
+                    ) { item ->
+                        val itemAccent = when (item.tone) {
+                            ToastTone.SUCCESS -> MaterialTheme.colorScheme.primary
+                            ToastTone.INFO -> MaterialTheme.colorScheme.secondary
+                            ToastTone.WARNING -> MaterialTheme.colorScheme.tertiary
+                            ToastTone.ERROR -> MaterialTheme.colorScheme.error
+                        }
+                        val itemIcon = when (item.tone) {
+                            ToastTone.SUCCESS -> Icons.Rounded.CheckCircle
+                            ToastTone.INFO -> Icons.Rounded.Bolt
+                            ToastTone.WARNING -> Icons.Rounded.WarningAmber
+                            ToastTone.ERROR -> Icons.Rounded.ErrorOutline
+                        }
+                        Row(
+                            modifier = Modifier.padding(start = 10.dp, end = 16.dp, top = 9.dp, bottom = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = itemIcon,
-                                contentDescription = null,
-                                tint = itemAccent,
-                                modifier = Modifier.size(16.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(itemAccent.copy(alpha = 0.16f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = itemIcon,
+                                    contentDescription = null,
+                                    tint = itemAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = item.message,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = item.message,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    }
+
+                    // Sleek 2dp bottom countdown hairline drawn in draw-phase (zero width inflation, zero recomposition!)
+                    Canvas(modifier = Modifier.matchParentSize()) {
+                        val frac = countdownProgress.value.coerceIn(0f, 1f)
+                        val inset = 22.dp.toPx()
+                        val fullSpan = (size.width - inset * 2f).coerceAtLeast(0f)
+                        val span = fullSpan * frac
+                        if (span > 1f) {
+                            val startX = (size.width - span) / 2f
+                            val y = size.height - 1.5.dp.toPx()
+                            drawLine(
+                                color = borderAccent.copy(alpha = 0.62f),
+                                start = Offset(startX, y),
+                                end = Offset(startX + span, y),
+                                strokeWidth = 2.dp.toPx(),
+                                cap = StrokeCap.Round
+                            )
+                        }
                     }
                 }
             }

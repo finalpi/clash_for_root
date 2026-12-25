@@ -22,6 +22,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,7 +38,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -92,6 +95,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -103,6 +108,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -121,6 +127,7 @@ import com.finalpi.clashformagisk.ui.components.SheetToastPortal
 import com.finalpi.clashformagisk.ui.components.TonalCard
 import com.finalpi.clashformagisk.ui.components.formatBytes
 import com.finalpi.clashformagisk.ui.components.rememberShimmerBrush
+import com.finalpi.clashformagisk.ui.components.specularCardBorder
 import com.finalpi.clashformagisk.ui.components.splitLeadingEmoji
 import com.finalpi.clashformagisk.ui.components.tactileClickable
 import com.finalpi.clashformagisk.ui.theme.AppColors
@@ -138,6 +145,8 @@ import java.util.Locale
 fun ProfilesScreen(
     state: MainUiState,
     profilesStateFlow: StateFlow<ProfilesUiState>,
+    listState: LazyListState = rememberLazyListState(),
+    bottomContentPadding: Dp = 28.dp,
     autoOpenAddSheet: Boolean = false,
     onAutoOpenAddSheetConsumed: () -> Unit = {},
     onAddProfile: (name: String, url: String, activateNow: Boolean, onCompleted: () -> Unit) -> Unit,
@@ -297,16 +306,21 @@ fun ProfilesScreen(
         )
     }
 
-    val refreshSpin = rememberInfiniteTransition(label = "refreshAllSpin")
-    val refreshAngle by refreshSpin.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(900, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "refreshAllAngle"
-    )
+    val refreshAngle = if (profilesState.refreshingAll) {
+        val refreshSpin = rememberInfiniteTransition(label = "refreshAllSpin")
+        val deg by refreshSpin.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(900, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "refreshAllAngle"
+        )
+        deg
+    } else {
+        0f
+    }
 
     PullToRefreshBox(
         isRefreshing = profilesState.refreshingAll,
@@ -314,8 +328,9 @@ fun ProfilesScreen(
         modifier = Modifier.fillMaxSize()
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomContentPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Flagship Header: Title + Profile Count Pill + Sync All + Prominent Add Pill
@@ -605,23 +620,30 @@ private fun SubscriptionProfileCard(
     )
     val borderColor by animateColorAsState(
         targetValue = if (isActive) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.48f)
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.50f)
         } else {
             Color.Transparent
         },
         animationSpec = AppMotion.effects(240),
         label = "profileCardBorder"
     )
-    val spinTransition = rememberInfiniteTransition(label = "profileRefreshSpin")
-    val spinAngle by spinTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(850, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "profileSpinDeg"
-    )
+    val spinAngle = if (isUpdating) {
+        val spinTransition = rememberInfiniteTransition(label = "profileRefreshSpin")
+        val deg by spinTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(850, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "profileSpinDeg"
+        )
+        deg
+    } else {
+        0f
+    }
+    val glowPrimary = MaterialTheme.colorScheme.primary
+    val glowSecondary = MaterialTheme.colorScheme.secondary
 
     val (_, cleanName) = remember(profile.name) { splitLeadingEmoji(profile.name) }
     val usage = profile.usage
@@ -648,9 +670,29 @@ private fun SubscriptionProfileCard(
             ),
         shape = RoundedCornerShape(26.dp),
         color = containerColor,
-        border = if (borderColor.alpha > 0.01f) BorderStroke(1.2.dp, borderColor) else null
+        border = if (borderColor.alpha > 0.01f) BorderStroke(1.2.dp, borderColor) else specularCardBorder()
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
+            // Subtle static aurora corner glow on the active subscription card (zero GPU spin overhead)
+            if (isActive) {
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    val c = Offset(size.width * 0.92f, size.height * 0.14f)
+                    val r = maxOf(size.width * 0.48f, size.height * 0.95f)
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                glowPrimary.copy(alpha = 0.16f),
+                                glowSecondary.copy(alpha = 0.06f),
+                                Color.Transparent
+                            ),
+                            center = c,
+                            radius = r
+                        ),
+                        radius = r,
+                        center = c
+                    )
+                }
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -828,7 +870,7 @@ private fun SubscriptionProfileCard(
                             }
                         }
 
-                        // Smooth Animated Rounded Quota Progress Bar
+                        // Smooth Animated Rounded Quota Progress Bar with luminous gradient fill
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -841,7 +883,14 @@ private fun SubscriptionProfileCard(
                                     .fillMaxWidth(animatedProgress.coerceIn(0.02f, 1f))
                                     .fillMaxHeight()
                                     .clip(RoundedCornerShape(999.dp))
-                                    .background(barTint)
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            colors = listOf(
+                                                barTint.copy(alpha = 0.78f),
+                                                barTint
+                                            )
+                                        )
+                                    )
                             )
                         }
                     }

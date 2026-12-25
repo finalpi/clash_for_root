@@ -1,14 +1,19 @@
 package com.finalpi.clashformagisk.ui.screens
 
 import android.os.Build
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +30,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -66,6 +73,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.finalpi.clashformagisk.R
 import com.finalpi.clashformagisk.data.ModuleSettings
@@ -77,6 +85,7 @@ import com.finalpi.clashformagisk.ui.components.CardHeader
 import com.finalpi.clashformagisk.ui.components.ConnectedButtonGroup
 import com.finalpi.clashformagisk.ui.components.ConnectedOption
 import com.finalpi.clashformagisk.ui.components.TonalCard
+import com.finalpi.clashformagisk.ui.components.specularCardBorder
 import com.finalpi.clashformagisk.ui.components.tactileClickable
 
 private enum class WifiBehavior {
@@ -105,6 +114,8 @@ private fun ModuleSettings.withWifiBehavior(behavior: WifiBehavior): ModuleSetti
 fun SettingsScreen(
     state: MainUiState,
     themePrefs: ThemePrefs,
+    listState: LazyListState = rememberLazyListState(),
+    bottomContentPadding: Dp = 28.dp,
     onSaveSettings: (ModuleSettings, Boolean) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
     onSetDynamicColor: (Boolean) -> Unit,
@@ -129,12 +140,13 @@ fun SettingsScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
                 top = 12.dp,
-                bottom = if (isNetworkDirty) 96.dp else 28.dp
+                bottom = if (isNetworkDirty) bottomContentPadding + 82.dp else bottomContentPadding
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -318,16 +330,24 @@ fun SettingsScreen(
 
                     Spacer(Modifier.height(10.dp))
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateContentSize(AppMotion.defaultSpatial()),
                         shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh
                     ) {
-                        Text(
-                            text = stringResource(modeDescRes),
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        AnimatedContent(
+                            targetState = modeDescRes,
+                            transitionSpec = { AppMotion.sharedAxisY(forward = true, durationMillis = 220) },
+                            label = "netModeDesc"
+                        ) { resId ->
+                            Text(
+                                text = stringResource(resId),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
 
                     Spacer(Modifier.height(10.dp))
@@ -475,20 +495,21 @@ fun SettingsScreen(
             }
         }
 
-        // Single Smart Floating Apply Bar: slides up ONLY when Network core settings changed!
+        // Single Smart Floating Apply Bar: slides up above Floating Dock ONLY when Network core settings changed!
         AnimatedVisibility(
             visible = isNetworkDirty,
             enter = slideInVertically(AppMotion.defaultSpatial()) { it } + fadeIn(AppMotion.effects()),
             exit = slideOutVertically(AppMotion.defaultSpatial()) { it } + fadeOut(AppMotion.effects(140)),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(start = 16.dp, end = 16.dp, bottom = (bottomContentPadding - 8.dp).coerceAtLeast(12.dp))
         ) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,
-                shadowElevation = 6.dp
+                border = specularCardBorder(accent = MaterialTheme.colorScheme.primary),
+                shadowElevation = 10.dp
             ) {
                 Box(
                     modifier = Modifier
@@ -551,12 +572,19 @@ private fun WifiSceneTile(
         label = "wifiSceneSubFg"
     )
 
+    val borderTint by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.42f) else Color.Transparent,
+        animationSpec = AppMotion.effects(180),
+        label = "wifiSceneBorder"
+    )
+
     Surface(
         modifier = modifier
             .clip(RoundedCornerShape(18.dp))
             .tactileClickable(pressedScale = 0.97f, onClick = onClick),
         shape = RoundedCornerShape(18.dp),
-        color = bg
+        color = bg,
+        border = if (borderTint.alpha > 0.01f) BorderStroke(1.dp, borderTint) else null
     ) {
         Column(
             modifier = Modifier
@@ -575,7 +603,11 @@ private fun WifiSceneTile(
                     tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
-                if (selected) {
+                AnimatedVisibility(
+                    visible = selected,
+                    enter = scaleIn(AppMotion.expressiveBloom(), initialScale = 0.6f) + fadeIn(AppMotion.effects(150)),
+                    exit = scaleOut(AppMotion.fastSpatial(), targetScale = 0.6f) + fadeOut(AppMotion.effects(100))
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.CheckCircle,
                         contentDescription = null,

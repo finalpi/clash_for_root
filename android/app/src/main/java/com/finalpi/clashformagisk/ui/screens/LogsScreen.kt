@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,8 +38,9 @@ import androidx.compose.ui.unit.sp
 import com.finalpi.clashformagisk.R
 import com.finalpi.clashformagisk.data.LogSource
 import com.finalpi.clashformagisk.ui.MainUiState
-import com.finalpi.clashformagisk.ui.components.ConnectedButtonGroup
 import com.finalpi.clashformagisk.ui.components.ConnectedOption
+import com.finalpi.clashformagisk.ui.components.SlidingPillTabs
+import com.finalpi.clashformagisk.ui.components.specularCardBorder
 import com.finalpi.clashformagisk.ui.theme.AppColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -96,22 +98,22 @@ fun LogsScreen(
                 .padding(innerPadding)
                 .padding(horizontal = 16.dp, vertical = 6.dp)
         ) {
-            ConnectedButtonGroup(
+            SlidingPillTabs(
                 options = LogSource.entries.map { ConnectedOption(it, stringResource(it.labelRes)) },
                 selected = state.logSource,
                 onSelect = onSelectSource,
-                outerRadius = 15.dp,
-                innerRadius = 5.dp,
-                itemHeight = 40.dp,
-                unselectedContainer = MaterialTheme.colorScheme.surfaceContainerLow
+                height = 41.dp,
+                cornerRadius = 15.dp
             )
             Spacer(Modifier.height(10.dp))
             Surface(
                 modifier = Modifier
                     .fillMaxSize()
+                    .navigationBarsPadding()
                     .padding(bottom = 12.dp),
                 shape = RoundedCornerShape(20.dp),
-                color = AppColors.TerminalBg
+                color = AppColors.TerminalBg,
+                border = specularCardBorder()
             ) {
                 Box(
                     modifier = Modifier

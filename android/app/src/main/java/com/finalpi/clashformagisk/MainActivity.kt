@@ -7,11 +7,35 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Home
@@ -20,10 +44,8 @@ import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -32,17 +54,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.finalpi.clashformagisk.data.ToastTone
 import com.finalpi.clashformagisk.ui.MainViewModel
@@ -51,6 +80,8 @@ import com.finalpi.clashformagisk.ui.components.AppToastController
 import com.finalpi.clashformagisk.ui.components.LiveOperationBottomSheet
 import com.finalpi.clashformagisk.ui.components.LocalAppToastController
 import com.finalpi.clashformagisk.ui.components.RootFloatingToastOverlay
+import com.finalpi.clashformagisk.ui.components.specularCardBorder
+import kotlinx.coroutines.launch
 import com.finalpi.clashformagisk.ui.screens.AdvancedScreen
 import com.finalpi.clashformagisk.ui.screens.AppFilterScreen
 import com.finalpi.clashformagisk.ui.screens.DashboardWebViewScreen
@@ -171,8 +202,13 @@ private fun ClashForMagiskApp(viewModel: MainViewModel) {
         )
     }
 
-    // Preserve Overview scroll state across tab switches
+    // Preserve scroll positions across all 5 main tabs + enable tap-active-tab smooth scroll-to-top
     val overviewListState = rememberLazyListState()
+    val proxiesBoardGridState = rememberLazyGridState()
+    val requestsListState = rememberLazyListState()
+    val profilesListState = rememberLazyListState()
+    val settingsListState = rememberLazyListState()
+    val navScope = rememberCoroutineScope()
 
     // Stream WebSockets ONLY while viewing Overview or Requests in foreground
     LaunchedEffect(activeTab, subScreen) {
@@ -278,177 +314,186 @@ private fun ClashForMagiskApp(viewModel: MainViewModel) {
                         onShowMessage = viewModel::showMessage,
                         onBack = { subScreen = SubScreen.ADVANCED }
                     )
-                    SubScreen.NONE -> Scaffold(
-                        containerColor = MaterialTheme.colorScheme.background,
-                        bottomBar = {
-                            NavigationBar(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                tonalElevation = 0.dp
+                    SubScreen.NONE -> {
+                        val navBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                        val floatingDockClearance = navBarInset + 94.dp
+
+                        Scaffold(
+                            containerColor = MaterialTheme.colorScheme.background,
+                            contentWindowInsets = WindowInsets.statusBars
+                        ) { innerPadding ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(top = innerPadding.calculateTopPadding())
                             ) {
-                                MainTab.entries.forEach { tab ->
-                                    val label = stringResource(tab.labelRes)
-                                    val selected = activeTab == tab
-                                    val iconScale by animateFloatAsState(
-                                        targetValue = if (selected) 1.12f else 1f,
-                                        animationSpec = AppMotion.fastSpatial(),
-                                        label = "navIconScale"
-                                    )
-                                    NavigationBarItem(
-                                        selected = selected,
-                                        onClick = {
-                                            if (!selected) {
-                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                activeTab = tab
-                                                if (tab == MainTab.PROXIES && state.status.running) {
-                                                    viewModel.refreshProxies()
-                                                }
-                                            }
-                                        },
-                                        icon = {
-                                            Icon(
-                                                imageVector = tab.icon,
-                                                contentDescription = label,
-                                                modifier = Modifier.graphicsLayer {
-                                                    scaleX = iconScale
-                                                    scaleY = iconScale
-                                                }
-                                            )
-                                        },
-                                        label = {
-                                            Text(
-                                                text = label,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        },
-                                        colors = NavigationBarItemDefaults.colors(
-                                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                                // Directional Material 3 Shared Axis X between top-level tabs
+                                AnimatedContent(
+                                    targetState = activeTab,
+                                    transitionSpec = {
+                                        AppMotion.sharedAxisX(
+                                            forward = targetState.ordinal >= initialState.ordinal,
+                                            slideFraction = 0.055f,
+                                            durationMillis = 250
                                         )
-                                    )
-                                }
-                            }
-                        }
-                    ) { innerPadding ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(innerPadding)
-                        ) {
-                            // Directional Material 3 Shared Axis X between top-level tabs
-                            AnimatedContent(
-                                targetState = activeTab,
-                                transitionSpec = {
-                                    AppMotion.sharedAxisX(
-                                        forward = targetState.ordinal >= initialState.ordinal,
-                                        slideFraction = 0.055f,
-                                        durationMillis = 250
-                                    )
-                                },
-                                label = "mainTabSharedAxis"
-                            ) { tab ->
-                                when (tab) {
-                                    MainTab.OVERVIEW -> OverviewScreen(
-                                        state = state,
-                                        proxyStateFlow = viewModel.proxyState,
-                                        trafficStateFlow = viewModel.trafficState,
-                                        profilesStateFlow = viewModel.profilesState,
-                                        listState = overviewListState,
-                                        onRefreshAll = viewModel::refreshAll,
-                                        onRetryRoot = viewModel::bootstrap,
-                                        onStart = ::handleStartProxy,
-                                        onStop = { viewModel.runInlineServiceToggle("stop", R.string.op_stop) },
-                                        onRestart = { viewModel.runInlineServiceToggle("restart", R.string.op_restart) },
-                                        onUpdateSubscription = ::handleUpdateSubscriptionQuick,
-                                        onSwitchOutboundMode = viewModel::switchOutboundMode,
-                                        onRefreshLatency = viewModel::refreshLatencies,
-                                        onOpenProxies = {
-                                            activeTab = MainTab.PROXIES
-                                            if (state.status.running) viewModel.refreshProxies()
-                                        },
-                                        onOpenRequests = { activeTab = MainTab.REQUESTS },
-                                        onOpenKernelSheet = { showKernelSheet = true },
-                                        onOpenDashboard = { subScreen = SubScreen.DASHBOARD },
-                                        onInstallCoreEssentials = viewModel::installCoreEssentials,
-                                        onToggleGhproxy = viewModel::toggleGhproxy,
-                                        onOpenAddProfile = ::openAddProfileFlow
-                                    )
-                                    MainTab.PROXIES -> {
-                                        val proxyState by viewModel.proxyState.collectAsStateWithLifecycle()
-                                        ProxiesScreen(
+                                    },
+                                    label = "mainTabSharedAxis"
+                                ) { tab ->
+                                    when (tab) {
+                                        MainTab.OVERVIEW -> OverviewScreen(
+                                            state = state,
+                                            proxyStateFlow = viewModel.proxyState,
+                                            trafficStateFlow = viewModel.trafficState,
+                                            profilesStateFlow = viewModel.profilesState,
+                                            listState = overviewListState,
+                                            bottomContentPadding = floatingDockClearance,
+                                            onRefreshAll = viewModel::refreshAll,
+                                            onRetryRoot = viewModel::bootstrap,
+                                            onStart = ::handleStartProxy,
+                                            onStop = { viewModel.runInlineServiceToggle("stop", R.string.op_stop) },
+                                            onRestart = { viewModel.runInlineServiceToggle("restart", R.string.op_restart) },
+                                            onUpdateSubscription = ::handleUpdateSubscriptionQuick,
+                                            onSwitchOutboundMode = viewModel::switchOutboundMode,
+                                            onRefreshLatency = viewModel::refreshLatencies,
+                                            onOpenProxies = {
+                                                activeTab = MainTab.PROXIES
+                                                if (state.status.running) viewModel.refreshProxies()
+                                            },
+                                            onOpenRequests = { activeTab = MainTab.REQUESTS },
+                                            onOpenKernelSheet = { showKernelSheet = true },
+                                            onOpenDashboard = { subScreen = SubScreen.DASHBOARD },
+                                            onInstallCoreEssentials = viewModel::installCoreEssentials,
+                                            onToggleGhproxy = viewModel::toggleGhproxy,
+                                            onOpenAddProfile = ::openAddProfileFlow
+                                        )
+                                        MainTab.PROXIES -> {
+                                            val proxyState by viewModel.proxyState.collectAsStateWithLifecycle()
+                                            ProxiesScreen(
+                                                running = state.status.running,
+                                                serviceTransition = state.serviceTransition,
+                                                busy = state.busy,
+                                                hasRoot = state.hasRoot,
+                                                proxyState = proxyState,
+                                                boardGridState = proxiesBoardGridState,
+                                                bottomContentPadding = floatingDockClearance,
+                                                onRefreshProxies = viewModel::refreshProxies,
+                                                onSelectGroup = viewModel::selectGroup,
+                                                onSelectNode = viewModel::selectProxyNode,
+                                                onTestGroupDelay = viewModel::testGroupDelay,
+                                                onTestSingleNode = viewModel::testSingleNodeDelay,
+                                                onSetViewMode = viewModel::setProxyViewMode,
+                                                onSetSortMode = viewModel::setProxySortMode,
+                                                onSetColumns = viewModel::setProxyColumns,
+                                                onSetHideTimeout = viewModel::setHideTimeoutProxies,
+                                                onSwitchMode = viewModel::switchOutboundMode,
+                                                onStartService = ::handleStartProxy,
+                                                onOpenDashboard = { subScreen = SubScreen.DASHBOARD }
+                                            )
+                                        }
+                                        MainTab.REQUESTS -> RequestsScreen(
                                             running = state.status.running,
                                             serviceTransition = state.serviceTransition,
                                             busy = state.busy,
                                             hasRoot = state.hasRoot,
-                                            proxyState = proxyState,
-                                            onRefreshProxies = viewModel::refreshProxies,
-                                            onSelectGroup = viewModel::selectGroup,
-                                            onSelectNode = viewModel::selectProxyNode,
-                                            onTestGroupDelay = viewModel::testGroupDelay,
-                                            onTestSingleNode = viewModel::testSingleNodeDelay,
-                                            onSetViewMode = viewModel::setProxyViewMode,
-                                            onSetSortMode = viewModel::setProxySortMode,
-                                            onSetColumns = viewModel::setProxyColumns,
-                                            onSetHideTimeout = viewModel::setHideTimeoutProxies,
-                                            onSwitchMode = viewModel::switchOutboundMode,
+                                            connectionsFlow = viewModel.connectionsState,
+                                            trafficFlow = viewModel.trafficState,
+                                            listState = requestsListState,
+                                            bottomContentPadding = floatingDockClearance,
+                                            onTogglePaused = viewModel::toggleConnectionsPaused,
+                                            onSetFilterTab = viewModel::setConnectionFilterTab,
+                                            onSetRouteFilter = viewModel::setConnectionRouteFilter,
+                                            onSetSortMode = viewModel::setConnectionSortMode,
+                                            onCloseConnection = viewModel::closeConnection,
+                                            onCloseAllConnections = viewModel::closeAllConnections,
+                                            onClearClosed = viewModel::clearClosedConnections,
                                             onStartService = ::handleStartProxy,
-                                            onOpenDashboard = { subScreen = SubScreen.DASHBOARD }
+                                            onShowToast = viewModel::showToast
+                                        )
+                                        MainTab.PROFILES -> ProfilesScreen(
+                                            state = state,
+                                            profilesStateFlow = viewModel.profilesState,
+                                            listState = profilesListState,
+                                            bottomContentPadding = floatingDockClearance,
+                                            autoOpenAddSheet = pendingOpenAddProfile,
+                                            onAutoOpenAddSheetConsumed = { pendingOpenAddProfile = false },
+                                            onAddProfile = viewModel::addSubscriptionProfile,
+                                            onEditProfile = viewModel::editSubscriptionProfile,
+                                            onActivateProfile = viewModel::activateSubscriptionProfile,
+                                            onRefreshProfile = viewModel::refreshSubscriptionProfile,
+                                            onRefreshAllProfiles = viewModel::refreshAllSubscriptionProfiles,
+                                            onDeleteProfile = viewModel::deleteSubscriptionProfile,
+                                            onMoveProfile = viewModel::moveSubscriptionProfile,
+                                            onSaveSettings = viewModel::saveSettings,
+                                            onUpdateGeoX = { viewModel.runToolAction("geox", R.string.op_geox) },
+                                            onUpdateDashboard = { viewModel.runToolAction("upxui", R.string.op_zashboard) },
+                                            onLoadRawConfig = viewModel::loadRawConfig,
+                                            onLoadProfileConfig = viewModel::loadProfileRawConfig,
+                                            onShowMessage = viewModel::showMessage
+                                        )
+                                        MainTab.SETTINGS -> SettingsScreen(
+                                            state = state,
+                                            themePrefs = themePrefs,
+                                            listState = settingsListState,
+                                            bottomContentPadding = floatingDockClearance,
+                                            onSaveSettings = viewModel::saveSettings,
+                                            onSetThemeMode = viewModel::setThemeMode,
+                                            onSetDynamicColor = viewModel::setDynamicColor,
+                                            onOpenKernelSheet = { showKernelSheet = true },
+                                            onOpenAppFilter = { subScreen = SubScreen.APP_FILTER },
+                                            onOpenWifiRules = { subScreen = SubScreen.WIFI_RULES },
+                                            onOpenLogs = { subScreen = SubScreen.LOGS },
+                                            onOpenDashboard = { subScreen = SubScreen.DASHBOARD },
+                                            onOpenAdvanced = { subScreen = SubScreen.ADVANCED }
                                         )
                                     }
-                                    MainTab.REQUESTS -> RequestsScreen(
-                                        running = state.status.running,
-                                        serviceTransition = state.serviceTransition,
-                                        busy = state.busy,
-                                        hasRoot = state.hasRoot,
-                                        connectionsFlow = viewModel.connectionsState,
-                                        trafficFlow = viewModel.trafficState,
-                                        onTogglePaused = viewModel::toggleConnectionsPaused,
-                                        onSetFilterTab = viewModel::setConnectionFilterTab,
-                                        onSetRouteFilter = viewModel::setConnectionRouteFilter,
-                                        onSetSortMode = viewModel::setConnectionSortMode,
-                                        onCloseConnection = viewModel::closeConnection,
-                                        onCloseAllConnections = viewModel::closeAllConnections,
-                                        onClearClosed = viewModel::clearClosedConnections,
-                                        onStartService = ::handleStartProxy,
-                                        onShowToast = viewModel::showToast
-                                    )
-                                    MainTab.PROFILES -> ProfilesScreen(
-                                        state = state,
-                                        profilesStateFlow = viewModel.profilesState,
-                                        autoOpenAddSheet = pendingOpenAddProfile,
-                                        onAutoOpenAddSheetConsumed = { pendingOpenAddProfile = false },
-                                        onAddProfile = viewModel::addSubscriptionProfile,
-                                        onEditProfile = viewModel::editSubscriptionProfile,
-                                        onActivateProfile = viewModel::activateSubscriptionProfile,
-                                        onRefreshProfile = viewModel::refreshSubscriptionProfile,
-                                        onRefreshAllProfiles = viewModel::refreshAllSubscriptionProfiles,
-                                        onDeleteProfile = viewModel::deleteSubscriptionProfile,
-                                        onMoveProfile = viewModel::moveSubscriptionProfile,
-                                        onSaveSettings = viewModel::saveSettings,
-                                        onUpdateGeoX = { viewModel.runToolAction("geox", R.string.op_geox) },
-                                        onUpdateDashboard = { viewModel.runToolAction("upxui", R.string.op_zashboard) },
-                                        onLoadRawConfig = viewModel::loadRawConfig,
-                                        onLoadProfileConfig = viewModel::loadProfileRawConfig,
-                                        onShowMessage = viewModel::showMessage
-                                    )
-                                    MainTab.SETTINGS -> SettingsScreen(
-                                        state = state,
-                                        themePrefs = themePrefs,
-                                        onSaveSettings = viewModel::saveSettings,
-                                        onSetThemeMode = viewModel::setThemeMode,
-                                        onSetDynamicColor = viewModel::setDynamicColor,
-                                        onOpenKernelSheet = { showKernelSheet = true },
-                                        onOpenAppFilter = { subScreen = SubScreen.APP_FILTER },
-                                        onOpenWifiRules = { subScreen = SubScreen.WIFI_RULES },
-                                        onOpenLogs = { subScreen = SubScreen.LOGS },
-                                        onOpenDashboard = { subScreen = SubScreen.DASHBOARD },
-                                        onOpenAdvanced = { subScreen = SubScreen.ADVANCED }
-                                    )
                                 }
+
+                                // Soft translucent gradient fade beneath the Floating Capsule Dock
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
+                                        .height(navBarInset + 96.dp)
+                                        .background(
+                                            Brush.verticalGradient(
+                                                colors = listOf(
+                                                    Color.Transparent,
+                                                    MaterialTheme.colorScheme.background.copy(alpha = 0.78f),
+                                                    MaterialTheme.colorScheme.background.copy(alpha = 0.96f)
+                                                )
+                                            )
+                                        )
+                                )
+
+                                // Flagship Floating Capsule Navigation Dock with Spring-Gliding Pill Indicator
+                                FloatingCapsuleNavBar(
+                                    tabs = MainTab.entries,
+                                    activeTab = activeTab,
+                                    mihomoRunning = state.status.running,
+                                    navBarInset = navBarInset,
+                                    onSelectTab = { tab ->
+                                        if (tab != activeTab) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            activeTab = tab
+                                            if (tab == MainTab.PROXIES && state.status.running) {
+                                                viewModel.refreshProxies()
+                                            }
+                                        } else {
+                                            // Re-tapping active tab smoothly scrolls back to top!
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            navScope.launch {
+                                                when (tab) {
+                                                    MainTab.OVERVIEW -> overviewListState.animateScrollToItem(0)
+                                                    MainTab.PROXIES -> proxiesBoardGridState.animateScrollToItem(0)
+                                                    MainTab.REQUESTS -> requestsListState.animateScrollToItem(0)
+                                                    MainTab.PROFILES -> profilesListState.animateScrollToItem(0)
+                                                    MainTab.SETTINGS -> settingsListState.animateScrollToItem(0)
+                                                }
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.align(Alignment.BottomCenter)
+                                )
                             }
                         }
                     }
@@ -458,6 +503,135 @@ private fun ClashForMagiskApp(viewModel: MainViewModel) {
 
             // Dynamic Floating Top Pill Toast (isolated leaf composable -> zero root recomposition!)
             RootFloatingToastOverlay(modifier = Modifier.align(Alignment.TopCenter))
+        }
+    }
+}
+
+/**
+ * Flagship Floating Capsule Navigation Dock:
+ * - Hovers above the system navigation bar with specular top-lit edge & soft shadow.
+ * - Active pill physically glides across tabs with Material 3 Expressive spring physics.
+ * - Unobtrusive live emerald indicator dot on Overview when Mihomo is running.
+ */
+@Composable
+private fun FloatingCapsuleNavBar(
+    tabs: List<MainTab>,
+    activeTab: MainTab,
+    mihomoRunning: Boolean,
+    navBarInset: Dp,
+    onSelectTab: (MainTab) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 14.dp, end = 14.dp, bottom = navBarInset + 10.dp)
+            .height(64.dp),
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.96f),
+        border = specularCardBorder(width = 0.85.dp),
+        shadowElevation = 14.dp
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 6.dp, vertical = 5.dp)
+        ) {
+            val slotWidth = maxWidth / tabs.size
+            val indicatorOffset by animateDpAsState(
+                targetValue = slotWidth * activeTab.ordinal,
+                animationSpec = AppMotion.expressiveBloom(),
+                label = "floatingDockPillOffset"
+            )
+
+            // Physically sliding spring capsule behind the active tab
+            Surface(
+                modifier = Modifier
+                    .offset(x = indicatorOffset)
+                    .width(slotWidth)
+                    .fillMaxHeight(),
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                border = BorderStroke(0.65.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f))
+            ) {}
+
+            Row(modifier = Modifier.fillMaxSize()) {
+                tabs.forEach { tab ->
+                    val selected = tab == activeTab
+                    val label = stringResource(tab.labelRes)
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.12f else 1f,
+                        animationSpec = AppMotion.fastSpatial(),
+                        label = "dockIconScale"
+                    )
+                    val iconTint by animateColorAsState(
+                        targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        animationSpec = AppMotion.effects(180),
+                        label = "dockIconTint"
+                    )
+                    val textTint by animateColorAsState(
+                        targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                        animationSpec = AppMotion.effects(180),
+                        label = "dockTextTint"
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(22.dp))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { onSelectTab(tab) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier.padding(horizontal = 2.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = tab.icon,
+                                    contentDescription = label,
+                                    tint = iconTint,
+                                    modifier = Modifier
+                                        .size(21.dp)
+                                        .graphicsLayer {
+                                            scaleX = iconScale
+                                            scaleY = iconScale
+                                        }
+                                )
+                                if (tab == MainTab.OVERVIEW && mihomoRunning) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .offset(x = 3.dp, y = (-2).dp)
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primary)
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.5.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = textTint,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

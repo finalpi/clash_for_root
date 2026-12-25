@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.AltRoute
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.FactCheck
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -38,7 +40,6 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.FactCheck
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Radar
@@ -95,7 +96,9 @@ import com.finalpi.clashformagisk.ui.components.AppMotion
 import com.finalpi.clashformagisk.ui.components.CardHeader
 import com.finalpi.clashformagisk.ui.components.ConnectedButtonGroup
 import com.finalpi.clashformagisk.ui.components.ConnectedOption
+import com.finalpi.clashformagisk.ui.components.SlidingPillTabs
 import com.finalpi.clashformagisk.ui.components.TonalCard
+import com.finalpi.clashformagisk.ui.components.specularCardBorder
 import com.finalpi.clashformagisk.ui.components.tactileClickable
 import kotlinx.coroutines.flow.StateFlow
 
@@ -272,49 +275,52 @@ fun OverrideEditorScreen(
         },
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedButton(
-                        onClick = { onPreviewMerged(buildDraftStore()) },
-                        enabled = !ovState.saving && !ovState.previewLoading,
+                Column(modifier = Modifier.navigationBarsPadding()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                    Row(
                         modifier = Modifier
-                            .weight(0.95f)
-                            .height(46.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (ovState.previewLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(Icons.Rounded.FactCheck, contentDescription = null, modifier = Modifier.size(16.dp))
+                        OutlinedButton(
+                            onClick = { onPreviewMerged(buildDraftStore()) },
+                            enabled = !ovState.saving && !ovState.previewLoading,
+                            modifier = Modifier
+                                .weight(0.95f)
+                                .height(46.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp)
+                        ) {
+                            if (ovState.previewLoading) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.AutoMirrored.Rounded.FactCheck, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
+                            Spacer(Modifier.width(5.dp))
+                            Text(stringResource(R.string.override_preview_btn), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Spacer(Modifier.width(5.dp))
-                        Text(stringResource(R.string.override_preview_btn), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Button(
-                        onClick = {
-                            onSaveAndApply(buildDraftStore()) { onBack() }
-                        },
-                        enabled = !ovState.saving,
-                        modifier = Modifier
-                            .weight(1.15f)
-                            .height(46.dp),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        if (ovState.saving) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                            Spacer(Modifier.width(6.dp))
+                        Button(
+                            onClick = {
+                                onSaveAndApply(buildDraftStore()) { onBack() }
+                            },
+                            enabled = !ovState.saving,
+                            modifier = Modifier
+                                .weight(1.15f)
+                                .height(46.dp),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            if (ovState.saving) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Text(stringResource(R.string.override_save_apply_btn), maxLines = 1)
                         }
-                        Text(stringResource(R.string.override_save_apply_btn), maxLines = 1)
                     }
                 }
             }
@@ -327,7 +333,11 @@ fun OverrideEditorScreen(
                 .padding(horizontal = 16.dp)
         ) {
             // Master Override Switch Strip
-            TonalCard(cornerRadius = 20.dp, contentPadding = 12.dp) {
+            TonalCard(
+                cornerRadius = 20.dp,
+                contentPadding = 12.dp,
+                border = specularCardBorder(accent = if (draftCfg.enabled) MaterialTheme.colorScheme.primary else null)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -360,8 +370,8 @@ fun OverrideEditorScreen(
 
             Spacer(Modifier.height(10.dp))
 
-            // 4-Section Connected Tab Bar
-            ConnectedButtonGroup(
+            // 4-Section Physics-Driven Sliding Capsule Tab Bar
+            SlidingPillTabs(
                 options = listOf(
                     ConnectedOption(0, stringResource(R.string.override_tab_general)),
                     ConnectedOption(1, stringResource(R.string.override_tab_dns)),
@@ -370,10 +380,8 @@ fun OverrideEditorScreen(
                 ),
                 selected = activeTab,
                 onSelect = { activeTab = it },
-                outerRadius = 15.dp,
-                innerRadius = 5.dp,
-                itemHeight = 40.dp,
-                unselectedContainer = MaterialTheme.colorScheme.surfaceContainerLow
+                height = 41.dp,
+                cornerRadius = 15.dp
             )
 
             Spacer(Modifier.height(10.dp))
