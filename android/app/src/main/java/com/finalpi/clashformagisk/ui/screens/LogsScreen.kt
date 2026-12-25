@@ -3,7 +3,6 @@ package com.finalpi.clashformagisk.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -39,6 +38,7 @@ import com.finalpi.clashformagisk.R
 import com.finalpi.clashformagisk.data.LogSource
 import com.finalpi.clashformagisk.ui.MainUiState
 import com.finalpi.clashformagisk.ui.components.ConnectedOption
+import com.finalpi.clashformagisk.ui.components.PredictiveBackContainer
 import com.finalpi.clashformagisk.ui.components.SlidingPillTabs
 import com.finalpi.clashformagisk.ui.components.specularCardBorder
 import com.finalpi.clashformagisk.ui.theme.AppColors
@@ -52,7 +52,6 @@ fun LogsScreen(
     onShowMessage: (String) -> Unit,
     onBack: () -> Unit
 ) {
-    BackHandler(onBack = onBack)
     val context = LocalContext.current
     val scrollState = rememberScrollState()
     val copiedMsg = stringResource(R.string.logs_copied)
@@ -66,8 +65,9 @@ fun LogsScreen(
         scrollState.scrollTo(scrollState.maxValue)
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+    PredictiveBackContainer(onBack = onBack) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.title_logs), style = MaterialTheme.typography.titleLarge) },
@@ -132,5 +132,6 @@ fun LogsScreen(
                 }
             }
         }
+    }
     }
 }

@@ -10,7 +10,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
@@ -96,6 +98,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -123,6 +127,8 @@ import com.finalpi.clashformagisk.data.ProxySortMode
 import com.finalpi.clashformagisk.data.ProxyViewMode
 import com.finalpi.clashformagisk.ui.ProxyUiState
 import com.finalpi.clashformagisk.ui.components.AppMotion
+import com.finalpi.clashformagisk.ui.components.AppSheetDragHandle
+import com.finalpi.clashformagisk.ui.components.AppSheetShape
 import com.finalpi.clashformagisk.ui.components.BloomCardBackdrop
 import com.finalpi.clashformagisk.ui.components.BloomPowerButton
 import com.finalpi.clashformagisk.ui.components.ConnectedButtonGroup
@@ -270,19 +276,32 @@ fun ProxiesScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            val searchFocusRequester = remember { FocusRequester() }
             AnimatedContent(
                 targetState = searchExpanded,
                 modifier = Modifier.weight(1f),
-                transitionSpec = { fadeIn(AppMotion.effects(160)) togetherWith fadeOut(AppMotion.effects(110)) },
+                transitionSpec = {
+                    if (targetState) {
+                        (slideInHorizontally(AppMotion.fastSpatial()) { it / 6 } + fadeIn(AppMotion.effects(170))) togetherWith
+                            fadeOut(AppMotion.effects(100))
+                    } else {
+                        fadeIn(AppMotion.effects(170)) togetherWith
+                            (slideOutHorizontally(AppMotion.fastSpatial()) { it / 6 } + fadeOut(AppMotion.effects(110)))
+                    }
+                },
                 label = "proxiesHeaderSearch"
             ) { searching ->
                 if (searching) {
+                    LaunchedEffect(Unit) {
+                        runCatching { searchFocusRequester.requestFocus() }
+                    }
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(44.dp),
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.42f))
                     ) {
                         Row(
                             modifier = Modifier
@@ -293,7 +312,7 @@ fun ProxiesScreen(
                             Icon(
                                 Icons.Rounded.Search,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(8.dp))
@@ -315,7 +334,9 @@ fun ProxiesScreen(
                                         color = MaterialTheme.colorScheme.onSurface
                                     ),
                                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(searchFocusRequester)
                                 )
                             }
                             IconButton(
@@ -994,17 +1015,9 @@ private fun GroupNodePickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = AppSheetShape,
         containerColor = MaterialTheme.colorScheme.background,
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 10.dp, bottom = 6.dp)
-                    .width(38.dp)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.32f))
-            )
-        }
+        dragHandle = { AppSheetDragHandle() }
     ) {
         SheetToastPortal()
         AnimatedContent(
@@ -1367,19 +1380,25 @@ private fun ProxyNodeListRow(
 ) {
     val (emoji, cleanName) = remember(node.name) { splitLeadingEmoji(node.name) }
     val bgColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
-        animationSpec = AppMotion.effects(180),
+        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+        else MaterialTheme.colorScheme.surfaceContainerLow,
+        animationSpec = AppMotion.effects(190),
         label = "nodeRowBg"
     )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else Color.Transparent,
+        animationSpec = AppMotion.effects(190),
+        label = "nodeRowBorder"
+    )
     val titleColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-        animationSpec = AppMotion.effects(180),
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+        animationSpec = AppMotion.effects(190),
         label = "nodeRowTitle"
     )
     val subColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.80f)
+        targetValue = if (selected) MaterialTheme.colorScheme.primary
         else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = AppMotion.effects(180),
+        animationSpec = AppMotion.effects(190),
         label = "nodeRowSub"
     )
     val pulseScale by animateFloatAsState(
@@ -1407,7 +1426,7 @@ private fun ProxyNodeListRow(
             .tactileClickable(pressedScale = 0.982f, onClick = onSelect),
         shape = RoundedCornerShape(18.dp),
         color = bgColor,
-        border = if (selected) null else specularCardBorder()
+        border = if (borderColor.alpha > 0.01f) BorderStroke(1.35.dp, borderColor) else specularCardBorder()
     ) {
         Row(
             modifier = Modifier
@@ -1421,7 +1440,7 @@ private fun ProxyNodeListRow(
                     .size(36.dp)
                     .clip(RoundedCornerShape(11.dp))
                     .background(
-                        if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f)
+                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
                         else MaterialTheme.colorScheme.surfaceContainerHigh
                     ),
                 contentAlignment = Alignment.Center
@@ -1435,7 +1454,7 @@ private fun ProxyNodeListRow(
                             fontWeight = FontWeight.Bold,
                             fontSize = 10.sp
                         ),
-                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
                     )
                 }
@@ -1465,9 +1484,15 @@ private fun ProxyNodeListRow(
 
             Spacer(Modifier.width(8.dp))
 
-            // Tappable single-node latency test chip
+            // Tappable single-node latency test chip (retains crisp green/amber/red color readability even when selected!)
+            val latencyTint = when {
+                testing -> MaterialTheme.colorScheme.primary
+                node.delayMs == null -> MaterialTheme.colorScheme.onSurfaceVariant
+                node.delayMs < 0 -> MaterialTheme.colorScheme.error
+                else -> delayTintOf(node.delayMs)
+            }
             val latencyBg = if (selected) {
-                MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f)
+                MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.82f)
             } else {
                 MaterialTheme.colorScheme.surfaceContainerHigh
             }
@@ -1483,18 +1508,18 @@ private fun ProxyNodeListRow(
                     testing -> CircularProgressIndicator(
                         modifier = Modifier.size(13.dp),
                         strokeWidth = 1.9.dp,
-                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.primary
                     )
                     node.delayMs == null -> Icon(
                         imageVector = Icons.Rounded.Bolt,
                         contentDescription = stringResource(R.string.action_test),
-                        tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(14.dp)
                     )
                     node.delayMs < 0 -> Text(
                         text = stringResource(R.string.latency_timeout),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.error,
+                        color = MaterialTheme.colorScheme.error,
                         maxLines = 1
                     )
                     else -> Text(
@@ -1503,7 +1528,7 @@ private fun ProxyNodeListRow(
                             fontWeight = FontWeight.Bold,
                             fontFeatureSettings = "tnum"
                         ),
-                        color = if (selected) MaterialTheme.colorScheme.onPrimary else delayTintOf(node.delayMs),
+                        color = latencyTint,
                         maxLines = 1
                     )
                 }
@@ -1518,26 +1543,34 @@ private fun ProxyNodeListRow(
                         .clip(CircleShape)
                         .tactileClickable(pressedScale = 0.9f, onClick = onDrillSubGroup),
                     shape = CircleShape,
-                    color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.2f)
+                    color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
                     else MaterialTheme.colorScheme.surfaceContainerHigh
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Rounded.SubdirectoryArrowRight,
                             contentDescription = stringResource(R.string.proxies_enter_subgroup),
-                            tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(16.dp)
                         )
                     }
                 }
-            } else if (selected) {
-                Spacer(Modifier.width(6.dp))
-                Icon(
-                    imageVector = Icons.Rounded.CheckCircle,
-                    contentDescription = stringResource(R.string.proxies_selected),
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(19.dp)
-                )
+            } else {
+                AnimatedVisibility(
+                    visible = selected,
+                    enter = scaleIn(AppMotion.expressiveBloom(), initialScale = 0.55f) + fadeIn(AppMotion.effects(150)),
+                    exit = scaleOut(AppMotion.fastSpatial(), targetScale = 0.55f) + fadeOut(AppMotion.effects(100))
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = stringResource(R.string.proxies_selected),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
             }
         }
     }
@@ -2236,17 +2269,22 @@ private fun ProxyNodeCard(
     modifier: Modifier = Modifier
 ) {
     val bgColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary else unselectedContainer,
+        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f) else unselectedContainer,
         animationSpec = AppMotion.effects(200),
         label = "nodeCardBg"
     )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else Color.Transparent,
+        animationSpec = AppMotion.effects(200),
+        label = "nodeCardBorder"
+    )
     val titleColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
         animationSpec = AppMotion.effects(200),
         label = "nodeTitleFg"
     )
     val subColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f)
+        targetValue = if (selected) MaterialTheme.colorScheme.primary
         else MaterialTheme.colorScheme.onSurfaceVariant,
         animationSpec = AppMotion.effects(200),
         label = "nodeSubFg"
@@ -2273,7 +2311,7 @@ private fun ProxyNodeCard(
             .tactileClickable(pressedScale = 0.968f, onClick = onSelect),
         shape = RoundedCornerShape(18.dp),
         color = bgColor,
-        border = if (selected) null else specularCardBorder()
+        border = if (borderColor.alpha > 0.01f) BorderStroke(1.35.dp, borderColor) else specularCardBorder()
     ) {
         Column(
             modifier = Modifier
@@ -2299,13 +2337,13 @@ private fun ProxyNodeCard(
                 )
                 AnimatedVisibility(
                     visible = selected,
-                    enter = scaleIn(AppMotion.fastSpatial()) + fadeIn(AppMotion.effects(140)),
-                    exit = scaleOut(AppMotion.fastSpatial()) + fadeOut(AppMotion.effects(110))
+                    enter = scaleIn(AppMotion.expressiveBloom(), initialScale = 0.6f) + fadeIn(AppMotion.effects(140)),
+                    exit = scaleOut(AppMotion.fastSpatial(), targetScale = 0.6f) + fadeOut(AppMotion.effects(110))
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.CheckCircle,
                         contentDescription = stringResource(R.string.proxies_selected),
-                        tint = MaterialTheme.colorScheme.onPrimary,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .padding(start = 6.dp)
                             .size(17.dp)
@@ -2330,7 +2368,7 @@ private fun ProxyNodeCard(
                 )
                 Spacer(Modifier.width(6.dp))
 
-                val pillBg = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f) else Color.Transparent
+                val pillBg = if (selected) MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.80f) else Color.Transparent
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
@@ -2343,18 +2381,18 @@ private fun ProxyNodeCard(
                         testing -> CircularProgressIndicator(
                             modifier = Modifier.size(13.dp),
                             strokeWidth = 1.8.dp,
-                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary
                         )
                         node.delayMs == null -> Icon(
                             imageVector = Icons.Rounded.Bolt,
                             contentDescription = stringResource(R.string.action_test),
-                            tint = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f) else subColor.copy(alpha = 0.65f),
+                            tint = subColor.copy(alpha = 0.72f),
                             modifier = Modifier.size(15.dp)
                         )
                         node.delayMs < 0 -> Text(
                             text = stringResource(R.string.latency_timeout),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.error,
+                            color = MaterialTheme.colorScheme.error,
                             maxLines = 1
                         )
                         else -> Text(
@@ -2363,7 +2401,7 @@ private fun ProxyNodeCard(
                                 fontWeight = FontWeight.Bold,
                                 fontFeatureSettings = "tnum"
                             ),
-                            color = if (selected) MaterialTheme.colorScheme.onPrimary else delayTintOf(node.delayMs),
+                            color = delayTintOf(node.delayMs),
                             maxLines = 1
                         )
                     }
@@ -2386,7 +2424,9 @@ private fun GroupJumpSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        shape = AppSheetShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        dragHandle = { AppSheetDragHandle() }
     ) {
         Column(
             modifier = Modifier
@@ -2520,7 +2560,9 @@ private fun ProxyDisplayOptionsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        shape = AppSheetShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        dragHandle = { AppSheetDragHandle() }
     ) {
         Column(
             modifier = Modifier

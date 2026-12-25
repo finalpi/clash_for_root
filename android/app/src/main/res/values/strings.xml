@@ -313,6 +313,11 @@
     <string name="theme_light">Light</string>
     <string name="pref_dynamic_color">Dynamic Color</string>
     <string name="pref_dynamic_color_desc">Match Material You wallpaper palette</string>
+    <string name="pref_accent_color">Accent Palette</string>
+    <string name="accent_mint">Aurora Mint</string>
+    <string name="accent_cobalt">Ocean Cobalt</string>
+    <string name="accent_amethyst">Cyber Amethyst</string>
+    <string name="accent_amber">Amber Gold</string>
 
     <string name="section_network">Network</string>
     <string name="net_mode_tproxy_label">TProxy (Recommended)</string>

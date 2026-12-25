@@ -100,6 +100,8 @@ import com.finalpi.clashformagisk.ui.MainUiState
 import com.finalpi.clashformagisk.ui.ProfilesUiState
 import com.finalpi.clashformagisk.ui.ProxyUiState
 import com.finalpi.clashformagisk.ui.components.AppMotion
+import com.finalpi.clashformagisk.ui.components.AppSheetDragHandle
+import com.finalpi.clashformagisk.ui.components.AppSheetShape
 import com.finalpi.clashformagisk.ui.components.BloomCardBackdrop
 import com.finalpi.clashformagisk.ui.components.BloomPowerButton
 import com.finalpi.clashformagisk.ui.components.CardHeader
@@ -108,7 +110,9 @@ import com.finalpi.clashformagisk.ui.components.ConnectedOption
 import com.finalpi.clashformagisk.ui.components.GroupBadgeIcon
 import com.finalpi.clashformagisk.ui.components.LatencyPill
 import com.finalpi.clashformagisk.ui.components.MiniAreaSparkline
+import com.finalpi.clashformagisk.ui.components.RollingNumberText
 import com.finalpi.clashformagisk.ui.components.SheetToastPortal
+import com.finalpi.clashformagisk.ui.components.SlidingPillTabs
 import com.finalpi.clashformagisk.ui.components.StatusPulseDot
 import com.finalpi.clashformagisk.ui.components.TonalCard
 import com.finalpi.clashformagisk.ui.components.formatBytes
@@ -284,28 +288,33 @@ fun OverviewScreen(
                                         !state.hasRoot ||
                                             (state.statusLoaded && (!state.status.mihomoInstalled || !state.status.hasValidConfig))
                                         )
+                                    val showUptimeOdometer = running && state.status.uptime.isNotBlank() && !transitioning
                                     AnimatedContent(
-                                        targetState = when {
-                                            transitioning -> stringResource(statusTextRes)
-                                            running && state.status.uptime.isNotBlank() -> state.status.uptime
-                                            running -> stringResource(R.string.status_running_sub)
-                                            needsSetup -> stringResource(R.string.status_setup_needed_sub)
-                                            else -> stringResource(R.string.status_stopped_sub)
-                                        },
+                                        targetState = showUptimeOdometer,
                                         transitionSpec = { AppMotion.sharedAxisY(forward = running, durationMillis = 260) },
-                                        label = "heroBigReadout"
-                                    ) { headline ->
-                                        Text(
-                                            text = headline,
-                                            style = if (running && state.status.uptime.isNotBlank() && !transitioning) {
-                                                MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum")
-                                            } else {
-                                                MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                                            },
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        label = "heroBigReadoutMode"
+                                    ) { isUptime ->
+                                        if (isUptime) {
+                                            RollingNumberText(
+                                                text = state.status.uptime,
+                                                style = MaterialTheme.typography.displaySmall,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        } else {
+                                            val headline = when {
+                                                transitioning -> stringResource(statusTextRes)
+                                                running -> stringResource(R.string.status_running_sub)
+                                                needsSetup -> stringResource(R.string.status_setup_needed_sub)
+                                                else -> stringResource(R.string.status_stopped_sub)
+                                            }
+                                            Text(
+                                                text = headline,
+                                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
 
                                     Spacer(Modifier.height(6.dp))
@@ -340,8 +349,8 @@ fun OverviewScreen(
 
                             Spacer(Modifier.height(18.dp))
 
-                            // FlClash-inspired M3 Expressive Connected Outbound Mode Group
-                            ConnectedButtonGroup(
+                            // Recessed Frosted Sliding Pill Outbound Mode Track (keeps visual spotlight on Bloom CTA!)
+                            SlidingPillTabs(
                                 options = listOf(
                                     ConnectedOption("rule", stringResource(R.string.mode_rule), Icons.AutoMirrored.Rounded.AltRoute),
                                     ConnectedOption("global", stringResource(R.string.mode_global), Icons.Rounded.Public),
@@ -350,9 +359,10 @@ fun OverviewScreen(
                                 selected = proxyState.overview.outboundMode.lowercase(),
                                 onSelect = onSwitchOutboundMode,
                                 enabled = running && !transitioning,
-                                outerRadius = 18.dp,
-                                innerRadius = 6.dp,
-                                itemHeight = 52.dp,
+                                height = 54.dp,
+                                cornerRadius = 18.dp,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+                                frostedIndicator = true,
                                 stackedIcon = true
                             )
                         }
@@ -550,6 +560,15 @@ fun OverviewScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         state.latencies.forEach { site ->
+                            val dotTarget = when {
+                                site.loading -> MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                                site.timedOut -> MaterialTheme.colorScheme.error
+                                site.delayMs == null || site.delayMs <= 0 -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                                site.delayMs < 220 -> MaterialTheme.colorScheme.primary
+                                site.delayMs < 600 -> MaterialTheme.colorScheme.tertiary
+                                else -> MaterialTheme.colorScheme.error
+                            }
+                            val siteDotColor by animateColorAsState(dotTarget, AppMotion.effects(220), label = "siteDotColor")
                             Surface(
                                 modifier = Modifier
                                     .weight(1f)
@@ -562,11 +581,22 @@ fun OverviewScreen(
                                     modifier = Modifier.padding(vertical = 11.dp, horizontal = 6.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    Text(
-                                        text = site.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(siteDotColor)
+                                        )
+                                        Text(
+                                            text = site.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                     Spacer(Modifier.height(6.dp))
                                     LatencyPill(
                                         delayMs = site.delayMs,
@@ -1160,13 +1190,18 @@ private fun LiveTrafficCard(
                         modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = stringResource(R.string.traffic_connections, traffic.activeConnections),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                fontFeatureSettings = "tnum"
-                            ),
+                        RollingNumberText(
+                            text = traffic.activeConnections.toString(),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = if (traffic.activeConnections > 0) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            suffix = stringResource(R.string.traffic_connections, traffic.activeConnections)
+                                .removePrefix(traffic.activeConnections.toString()),
+                            suffixStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            suffixColor = if (traffic.activeConnections > 0) {
                                 MaterialTheme.colorScheme.primary
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -1233,76 +1268,65 @@ private fun SpeedWaveTile(
 
     Surface(
         modifier = modifier
-            .height(110.dp)
+            .height(118.dp)
             .clip(RoundedCornerShape(18.dp)),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = if (activeFlowBorder.alpha > 0.01f) BorderStroke(0.8.dp, activeFlowBorder) else null
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Top Header + Live Rolling Speed: clean unobstructed upper stage (zero waveform collision!)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 13.dp, end = 12.dp, top = 11.dp, bottom = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                    Text(
+                        text = totalStr,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                        maxLines = 1
+                    )
+                }
+                RollingNumberText(
+                    text = valueStr,
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    suffix = " $unitStr",
+                    suffixStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                    suffixColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // Dedicated lower wave stage (completely clean & unobstructed!)
             MiniAreaSparkline(
                 history = history,
                 lineColor = accentColor,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(60.dp)
-                    .align(Alignment.BottomCenter)
+                    .weight(1f)
             )
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                }
-                Column {
-                    Text(
-                        text = buildAnnotatedString {
-                            withStyle(
-                                SpanStyle(
-                                    fontSize = MaterialTheme.typography.titleLarge.fontSize,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            ) {
-                                append(valueStr)
-                            }
-                            withStyle(
-                                SpanStyle(
-                                    fontSize = MaterialTheme.typography.labelSmall.fontSize,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            ) {
-                                append(" $unitStr")
-                            }
-                        },
-                        style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
-                        maxLines = 1,
-                        overflow = TextOverflow.Clip
-                    )
-                    Text(
-                        text = totalStr,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-                        maxLines = 1
-                    )
-                }
-            }
         }
     }
 }
@@ -1439,7 +1463,9 @@ fun KernelManagementSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        shape = AppSheetShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        dragHandle = { AppSheetDragHandle() }
     ) {
         SheetToastPortal()
         Column(

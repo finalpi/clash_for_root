@@ -13,6 +13,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,10 +52,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,9 +65,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -126,7 +132,8 @@ class MainActivity : ComponentActivity() {
             val themePrefs by viewModel.themePrefs.collectAsStateWithLifecycle()
             ClashForMagiskTheme(
                 themeMode = themePrefs.themeMode,
-                dynamicColor = themePrefs.dynamicColor
+                dynamicColor = themePrefs.dynamicColor,
+                accentPreset = themePrefs.accentPreset
             ) {
                 ClashForMagiskApp(viewModel)
             }
@@ -438,6 +445,7 @@ private fun ClashForMagiskApp(viewModel: MainViewModel) {
                                             onSaveSettings = viewModel::saveSettings,
                                             onSetThemeMode = viewModel::setThemeMode,
                                             onSetDynamicColor = viewModel::setDynamicColor,
+                                            onSetAccentPreset = viewModel::setAccentPreset,
                                             onOpenKernelSheet = { showKernelSheet = true },
                                             onOpenAppFilter = { subScreen = SubScreen.APP_FILTER },
                                             onOpenWifiRules = { subScreen = SubScreen.WIFI_RULES },
@@ -447,6 +455,22 @@ private fun ClashForMagiskApp(viewModel: MainViewModel) {
                                         )
                                     }
                                 }
+
+                                // Delicate top viewport fade scrim so scrolling cards dissolve smoothly beneath the status bar
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopCenter)
+                                        .fillMaxWidth()
+                                        .height(16.dp)
+                                        .background(
+                                            Brush.verticalGradient(
+                                                colors = listOf(
+                                                    MaterialTheme.colorScheme.background.copy(alpha = 0.92f),
+                                                    Color.Transparent
+                                                )
+                                            )
+                                        )
+                                )
 
                                 // Soft translucent gradient fade beneath the Floating Capsule Dock
                                 Box(
@@ -508,9 +532,10 @@ private fun ClashForMagiskApp(viewModel: MainViewModel) {
 }
 
 /**
- * Flagship Floating Capsule Navigation Dock:
- * - Hovers above the system navigation bar with specular top-lit edge & soft shadow.
- * - Active pill physically glides across tabs with Material 3 Expressive spring physics.
+ * Flagship Floating Capsule Navigation Dock with Liquid Scrubbing:
+ * - Hovers above the system navigation bar with specular top-lit glass rim & inner sheen.
+ * - Supports BOTH crisp tapping AND horizontal touch-drag scrubbing across all 5 tabs
+ *   with live elastic squash-and-stretch pill morphing and boundary haptic ticks.
  * - Unobtrusive live emerald indicator dot on Overview when Mihomo is running.
  */
 @Composable
@@ -522,112 +547,199 @@ private fun FloatingCapsuleNavBar(
     onSelectTab: (MainTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val latestOnSelect by rememberUpdatedState(onSelectTab)
+    val latestActive by rememberUpdatedState(activeTab)
+
+    var isScrubbing by remember { mutableStateOf(false) }
+    var scrubOffsetPx by remember { mutableFloatStateOf(0f) }
+    var scrubHoverIndex by remember { mutableIntStateOf(activeTab.ordinal) }
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .padding(start = 14.dp, end = 14.dp, bottom = navBarInset + 10.dp)
             .height(64.dp),
         shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.96f),
+        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = if (isDark) 0.94f else 0.97f),
         border = specularCardBorder(width = 0.85.dp),
         shadowElevation = 14.dp
     ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 6.dp, vertical = 5.dp)
-        ) {
-            val slotWidth = maxWidth / tabs.size
-            val indicatorOffset by animateDpAsState(
-                targetValue = slotWidth * activeTab.ordinal,
-                animationSpec = AppMotion.expressiveBloom(),
-                label = "floatingDockPillOffset"
-            )
-
-            // Physically sliding spring capsule behind the active tab
-            Surface(
-                modifier = Modifier
-                    .offset(x = indicatorOffset)
-                    .width(slotWidth)
-                    .fillMaxHeight(),
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                border = BorderStroke(0.65.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f))
-            ) {}
-
-            Row(modifier = Modifier.fillMaxSize()) {
-                tabs.forEach { tab ->
-                    val selected = tab == activeTab
-                    val label = stringResource(tab.labelRes)
-                    val iconScale by animateFloatAsState(
-                        targetValue = if (selected) 1.12f else 1f,
-                        animationSpec = AppMotion.fastSpatial(),
-                        label = "dockIconScale"
-                    )
-                    val iconTint by animateColorAsState(
-                        targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        animationSpec = AppMotion.effects(180),
-                        label = "dockIconTint"
-                    )
-                    val textTint by animateColorAsState(
-                        targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-                        animationSpec = AppMotion.effects(180),
-                        label = "dockTextTint"
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(22.dp))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { onSelectTab(tab) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(horizontal = 2.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = label,
-                                    tint = iconTint,
-                                    modifier = Modifier
-                                        .size(21.dp)
-                                        .graphicsLayer {
-                                            scaleX = iconScale
-                                            scaleY = iconScale
-                                        }
-                                )
-                                if (tab == MainTab.OVERVIEW && mihomoRunning) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .offset(x = 3.dp, y = (-2).dp)
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary)
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 10.5.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                ),
-                                color = textTint,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Subtle inner top glass reflection sheen
+            if (isDark) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(22.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.White.copy(alpha = 0.06f), Color.Transparent)
                             )
+                        )
+                )
+            }
+
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 6.dp, vertical = 5.dp)
+            ) {
+                val slotWidth = maxWidth / tabs.size
+                val slotWidthPx = with(density) { slotWidth.toPx() }.coerceAtLeast(1f)
+                val maxOffsetPx = slotWidthPx * (tabs.size - 1)
+
+                val animatedOffset by animateDpAsState(
+                    targetValue = if (isScrubbing) {
+                        with(density) { scrubOffsetPx.toDp() }
+                    } else {
+                        slotWidth * activeTab.ordinal
+                    },
+                    animationSpec = if (isScrubbing) AppMotion.fastSpatial() else AppMotion.expressiveBloom(),
+                    label = "floatingDockPillOffset"
+                )
+                val pillScaleX by animateFloatAsState(
+                    targetValue = if (isScrubbing) 1.06f else 1f,
+                    animationSpec = AppMotion.fastSpatial(),
+                    label = "dockPillStretchX"
+                )
+                val pillScaleY by animateFloatAsState(
+                    targetValue = if (isScrubbing) 0.94f else 1f,
+                    animationSpec = AppMotion.fastSpatial(),
+                    label = "dockPillStretchY"
+                )
+
+                val highlightedIdx = if (isScrubbing) scrubHoverIndex else activeTab.ordinal
+
+                // Physically sliding liquid-glass capsule behind the active tab
+                Surface(
+                    modifier = Modifier
+                        .offset(x = animatedOffset)
+                        .width(slotWidth)
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            scaleX = pillScaleX
+                            scaleY = pillScaleY
+                        },
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.30f))
+                ) {}
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(tabs.size, slotWidthPx) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { startOffset ->
+                                    isScrubbing = true
+                                    val idx = (startOffset.x / slotWidthPx).toInt().coerceIn(0, tabs.lastIndex)
+                                    scrubHoverIndex = idx
+                                    scrubOffsetPx = (startOffset.x - slotWidthPx / 2f).coerceIn(0f, maxOffsetPx)
+                                },
+                                onDragCancel = {
+                                    isScrubbing = false
+                                },
+                                onDragEnd = {
+                                    val target = tabs.getOrNull(scrubHoverIndex)
+                                    isScrubbing = false
+                                    if (target != null && target != latestActive) {
+                                        latestOnSelect(target)
+                                    }
+                                },
+                                onHorizontalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    val nextPx = (scrubOffsetPx + dragAmount).coerceIn(0f, maxOffsetPx)
+                                    scrubOffsetPx = nextPx
+                                    val newIdx = ((nextPx + slotWidthPx / 2f) / slotWidthPx).toInt().coerceIn(0, tabs.lastIndex)
+                                    if (newIdx != scrubHoverIndex) {
+                                        scrubHoverIndex = newIdx
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        val target = tabs[newIdx]
+                                        if (target != latestActive) {
+                                            latestOnSelect(target)
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                ) {
+                    tabs.forEachIndexed { index, tab ->
+                        val selected = index == highlightedIdx
+                        val label = stringResource(tab.labelRes)
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (selected) 1.12f else 1f,
+                            animationSpec = AppMotion.fastSpatial(),
+                            label = "dockIconScale"
+                        )
+                        val iconTint by animateColorAsState(
+                            targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            animationSpec = AppMotion.effects(180),
+                            label = "dockIconTint"
+                        )
+                        val textTint by animateColorAsState(
+                            targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                            animationSpec = AppMotion.effects(180),
+                            label = "dockTextTint"
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(22.dp))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) { onSelectTab(tab) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                                modifier = Modifier.padding(horizontal = 2.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = tab.icon,
+                                        contentDescription = label,
+                                        tint = iconTint,
+                                        modifier = Modifier
+                                            .size(21.dp)
+                                            .graphicsLayer {
+                                                scaleX = iconScale
+                                                scaleY = iconScale
+                                            }
+                                    )
+                                    if (tab == MainTab.OVERVIEW && mihomoRunning) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .offset(x = 3.dp, y = (-2).dp)
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primary)
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 10.5.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    ),
+                                    color = textTint,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }

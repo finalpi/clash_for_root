@@ -1,7 +1,7 @@
 id=clash_for_root
 name=Clash for Root
-version=v1.15.1
-versionCode=2026122504
+version=v1.16.0
+versionCode=2026122505
 author=finalpi
 description=Mihomo (Clash.Meta) transparent proxy module for Magisk / KernelSU / APatch
 updateJson=https://github.com/finalpi/clash_for_root/raw/master/update.json

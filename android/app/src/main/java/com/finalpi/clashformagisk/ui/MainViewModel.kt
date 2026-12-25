@@ -32,6 +32,7 @@ import com.finalpi.clashformagisk.data.ProxyViewMode
 import com.finalpi.clashformagisk.data.RootShell
 import com.finalpi.clashformagisk.data.SiteLatency
 import com.finalpi.clashformagisk.data.SubscriptionProfile
+import com.finalpi.clashformagisk.data.AccentPreset
 import com.finalpi.clashformagisk.data.ThemeMode
 import com.finalpi.clashformagisk.data.ThemePrefs
 import com.finalpi.clashformagisk.data.ToastEvent
@@ -153,7 +154,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             themeMode = runCatching {
                 ThemeMode.valueOf(prefs.getString("theme_mode", ThemeMode.SYSTEM.name) ?: ThemeMode.SYSTEM.name)
             }.getOrDefault(ThemeMode.SYSTEM),
-            dynamicColor = prefs.getBoolean("dynamic_color", false)
+            dynamicColor = prefs.getBoolean("dynamic_color", false),
+            accentPreset = runCatching {
+                AccentPreset.valueOf(
+                    prefs.getString("accent_preset", AccentPreset.AURORA_MINT.name) ?: AccentPreset.AURORA_MINT.name
+                )
+            }.getOrDefault(AccentPreset.AURORA_MINT)
         )
     )
     val themePrefs: StateFlow<ThemePrefs> = _themePrefs.asStateFlow()
@@ -336,6 +342,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setDynamicColor(enabled: Boolean) {
         prefs.edit().putBoolean("dynamic_color", enabled).apply()
         _themePrefs.update { it.copy(dynamicColor = enabled) }
+    }
+
+    fun setAccentPreset(preset: AccentPreset) {
+        prefs.edit().putString("accent_preset", preset.name).apply()
+        _themePrefs.update { it.copy(accentPreset = preset) }
     }
 
     fun setProxyViewMode(mode: ProxyViewMode) {

@@ -1,6 +1,5 @@
 package com.finalpi.clashformagisk.ui.screens
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
@@ -71,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import com.finalpi.clashformagisk.R
 import com.finalpi.clashformagisk.ui.MainUiState
 import com.finalpi.clashformagisk.ui.components.AppMotion
+import com.finalpi.clashformagisk.ui.components.PredictiveBackContainer
 import com.finalpi.clashformagisk.ui.components.TonalCard
 import com.finalpi.clashformagisk.ui.components.rememberShimmerBrush
 import com.finalpi.clashformagisk.ui.components.specularCardBorder
@@ -91,8 +91,6 @@ fun WifiRulesScreen(
     onSaveWifiRules: (listMode: String, ssids: List<String>) -> Unit,
     onBack: () -> Unit
 ) {
-    BackHandler(onBack = onBack)
-
     var listMode by remember(state.settings) { mutableStateOf(state.settings.useWifiListMode) }
     var selectedSsids by remember(state.settings) { mutableStateOf(state.settings.wifiSsids) }
     var searchQuery by remember { mutableStateOf("") }
@@ -171,8 +169,9 @@ fun WifiRulesScreen(
         if (listMode == "blacklist") R.string.wifi_policy_exclude else R.string.wifi_policy_only
     )
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+    PredictiveBackContainer(onBack = onBack) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
@@ -549,6 +548,7 @@ fun WifiRulesScreen(
                 }
             }
         }
+    }
     }
 }
 

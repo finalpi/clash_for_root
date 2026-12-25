@@ -1,6 +1,5 @@
 package com.finalpi.clashformagisk.ui.screens
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -92,9 +91,12 @@ import com.finalpi.clashformagisk.data.ToastTone
 import com.finalpi.clashformagisk.ui.MainUiState
 import com.finalpi.clashformagisk.ui.OverrideUiState
 import com.finalpi.clashformagisk.ui.components.AppMotion
+import com.finalpi.clashformagisk.ui.components.AppSheetDragHandle
+import com.finalpi.clashformagisk.ui.components.AppSheetShape
 import com.finalpi.clashformagisk.ui.components.CardHeader
 import com.finalpi.clashformagisk.ui.components.ConnectedButtonGroup
 import com.finalpi.clashformagisk.ui.components.ConnectedOption
+import com.finalpi.clashformagisk.ui.components.PredictiveBackContainer
 import com.finalpi.clashformagisk.ui.components.SheetToastPortal
 import com.finalpi.clashformagisk.ui.components.TonalCard
 import com.finalpi.clashformagisk.ui.components.specularCardBorder
@@ -118,8 +120,6 @@ fun AdvancedScreen(
     onShowToast: (String, ToastTone) -> Unit,
     onBack: () -> Unit
 ) {
-    BackHandler(onBack = onBack)
-
     val overrideState by overrideStateFlow.collectAsStateWithLifecycle()
     val s = state.settings
 
@@ -180,8 +180,9 @@ fun AdvancedScreen(
         )
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+    PredictiveBackContainer(onBack = onBack) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
@@ -651,6 +652,7 @@ fun AdvancedScreen(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -776,7 +778,9 @@ private fun HotspotProxySheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        shape = AppSheetShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        dragHandle = { AppSheetDragHandle() }
     ) {
         SheetToastPortal()
         Column(

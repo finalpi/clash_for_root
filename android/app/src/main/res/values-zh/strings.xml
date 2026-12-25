@@ -313,6 +313,11 @@
     <string name="theme_light">浅色</string>
     <string name="pref_dynamic_color">动态取色</string>
     <string name="pref_dynamic_color_desc">跟随系统壁纸 Material You 配色</string>
+    <string name="pref_accent_color">精选主题色</string>
+    <string name="accent_mint">极光薄荷</string>
+    <string name="accent_cobalt">深海钴蓝</string>
+    <string name="accent_amethyst">赛博紫晶</string>
+    <string name="accent_amber">琥珀流金</string>
 
     <string name="section_network">网络</string>
     <string name="net_mode_tproxy_label">TProxy（推荐）</string>

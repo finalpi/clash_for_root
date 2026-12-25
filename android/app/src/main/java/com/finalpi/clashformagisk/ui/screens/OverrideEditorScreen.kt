@@ -3,7 +3,6 @@ package com.finalpi.clashformagisk.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -96,6 +95,7 @@ import com.finalpi.clashformagisk.ui.components.AppMotion
 import com.finalpi.clashformagisk.ui.components.CardHeader
 import com.finalpi.clashformagisk.ui.components.ConnectedButtonGroup
 import com.finalpi.clashformagisk.ui.components.ConnectedOption
+import com.finalpi.clashformagisk.ui.components.PredictiveBackContainer
 import com.finalpi.clashformagisk.ui.components.SlidingPillTabs
 import com.finalpi.clashformagisk.ui.components.TonalCard
 import com.finalpi.clashformagisk.ui.components.specularCardBorder
@@ -149,8 +149,6 @@ fun OverrideEditorScreen(
     onShowMessage: (String) -> Unit,
     onBack: () -> Unit
 ) {
-    BackHandler(onBack = onBack)
-
     val ovState by overrideStateFlow.collectAsStateWithLifecycle()
     val proxyState by proxyStateFlow.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -250,8 +248,9 @@ fun OverrideEditorScreen(
         )
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+    PredictiveBackContainer(onBack = onBack) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
@@ -434,6 +433,7 @@ fun OverrideEditorScreen(
                 }
             }
         }
+    }
     }
 }
 

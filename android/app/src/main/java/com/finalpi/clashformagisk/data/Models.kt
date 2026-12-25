@@ -296,13 +296,21 @@ data class InstalledAppItem(
 @Immutable
 data class ThemePrefs(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val dynamicColor: Boolean = false
+    val dynamicColor: Boolean = false,
+    val accentPreset: AccentPreset = AccentPreset.AURORA_MINT
 )
 
 enum class ThemeMode {
     SYSTEM,
     DARK,
     LIGHT
+}
+
+enum class AccentPreset(@StringRes val labelRes: Int) {
+    AURORA_MINT(R.string.accent_mint),
+    OCEAN_COBALT(R.string.accent_cobalt),
+    CYBER_AMETHYST(R.string.accent_amethyst),
+    AMBER_GOLD(R.string.accent_amber)
 }
 
 enum class ProxyViewMode {

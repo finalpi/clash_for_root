@@ -120,6 +120,8 @@ import com.finalpi.clashformagisk.data.SubscriptionProfile
 import com.finalpi.clashformagisk.ui.MainUiState
 import com.finalpi.clashformagisk.ui.ProfilesUiState
 import com.finalpi.clashformagisk.ui.components.AppMotion
+import com.finalpi.clashformagisk.ui.components.AppSheetDragHandle
+import com.finalpi.clashformagisk.ui.components.AppSheetShape
 import com.finalpi.clashformagisk.ui.components.BloomCardBackdrop
 import com.finalpi.clashformagisk.ui.components.CardHeader
 import com.finalpi.clashformagisk.ui.components.GroupBadgeIcon
@@ -1142,7 +1144,9 @@ private fun AddEditProfileSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        shape = AppSheetShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        dragHandle = { AppSheetDragHandle() }
     ) {
         SheetToastPortal()
         Column(
@@ -1337,7 +1341,9 @@ private fun ProfileActionsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        shape = AppSheetShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        dragHandle = { AppSheetDragHandle() }
     ) {
         SheetToastPortal()
         Column(

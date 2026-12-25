@@ -32,12 +32,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Dashboard
@@ -69,6 +71,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -76,6 +79,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.finalpi.clashformagisk.R
+import com.finalpi.clashformagisk.data.AccentPreset
 import com.finalpi.clashformagisk.data.ModuleSettings
 import com.finalpi.clashformagisk.data.ThemeMode
 import com.finalpi.clashformagisk.data.ThemePrefs
@@ -87,6 +91,7 @@ import com.finalpi.clashformagisk.ui.components.ConnectedOption
 import com.finalpi.clashformagisk.ui.components.TonalCard
 import com.finalpi.clashformagisk.ui.components.specularCardBorder
 import com.finalpi.clashformagisk.ui.components.tactileClickable
+import com.finalpi.clashformagisk.ui.theme.AppColors
 
 private enum class WifiBehavior {
     ALWAYS_ON,
@@ -119,6 +124,7 @@ fun SettingsScreen(
     onSaveSettings: (ModuleSettings, Boolean) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
     onSetDynamicColor: (Boolean) -> Unit,
+    onSetAccentPreset: (AccentPreset) -> Unit,
     onOpenKernelSheet: () -> Unit,
     onOpenAppFilter: () -> Unit,
     onOpenWifiRules: () -> Unit,
@@ -233,6 +239,82 @@ fun SettingsScreen(
                             checked = themePrefs.dynamicColor,
                             onCheckedChange = onSetDynamicColor
                         )
+                    }
+                    AnimatedVisibility(
+                        visible = !themePrefs.dynamicColor || Build.VERSION.SDK_INT < Build.VERSION_CODES.S,
+                        enter = expandVertically(AppMotion.defaultSpatial()) + fadeIn(AppMotion.effects()),
+                        exit = shrinkVertically(AppMotion.defaultSpatial()) + fadeOut(AppMotion.effects(140))
+                    ) {
+                        val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                        Column {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.pref_accent_color),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = stringResource(themePrefs.accentPreset.labelRes),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                AccentPreset.entries.forEach { preset ->
+                                    val selected = themePrefs.accentPreset == preset
+                                    val swatch = AppColors.swatchColor(preset, isDarkSurface)
+                                    val ringBorder by animateColorAsState(
+                                        targetValue = if (selected) swatch else Color.Transparent,
+                                        animationSpec = AppMotion.effects(180),
+                                        label = "accentRing"
+                                    )
+                                    Surface(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(42.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .tactileClickable(pressedScale = 0.94f) { onSetAccentPreset(preset) },
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (selected) swatch.copy(alpha = 0.16f)
+                                        else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        border = if (ringBorder.alpha > 0.01f) BorderStroke(1.3.dp, ringBorder) else null
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(22.dp)
+                                                    .clip(CircleShape)
+                                                    .background(swatch),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                androidx.compose.animation.AnimatedVisibility(
+                                                    visible = selected,
+                                                    enter = scaleIn(AppMotion.expressiveBloom(), initialScale = 0.4f) + fadeIn(AppMotion.effects(140)),
+                                                    exit = scaleOut(AppMotion.fastSpatial(), targetScale = 0.4f) + fadeOut(AppMotion.effects(100))
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Check,
+                                                        contentDescription = stringResource(preset.labelRes),
+                                                        tint = if (isDarkSurface) Color(0xFF0A0F14) else Color.White,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

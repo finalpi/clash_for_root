@@ -5,9 +5,13 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -61,6 +65,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +73,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -90,10 +98,12 @@ import com.finalpi.clashformagisk.data.ToastTone
 import com.finalpi.clashformagisk.data.TrafficState
 import com.finalpi.clashformagisk.ui.ConnectionsUiState
 import com.finalpi.clashformagisk.ui.components.AppMotion
+import com.finalpi.clashformagisk.ui.components.AppSheetDragHandle
+import com.finalpi.clashformagisk.ui.components.AppSheetShape
 import com.finalpi.clashformagisk.ui.components.BloomCardBackdrop
 import com.finalpi.clashformagisk.ui.components.BloomPowerButton
-import com.finalpi.clashformagisk.ui.components.ConnectedButtonGroup
 import com.finalpi.clashformagisk.ui.components.ConnectedOption
+import com.finalpi.clashformagisk.ui.components.RollingNumberText
 import com.finalpi.clashformagisk.ui.components.SheetToastPortal
 import com.finalpi.clashformagisk.ui.components.SlidingPillTabs
 import com.finalpi.clashformagisk.ui.components.StatusPulseDot
@@ -102,6 +112,7 @@ import com.finalpi.clashformagisk.ui.components.formatBytes
 import com.finalpi.clashformagisk.ui.components.formatBytesPerSecCompact
 import com.finalpi.clashformagisk.ui.components.formatClockTime
 import com.finalpi.clashformagisk.ui.components.formatElapsedCompact
+import com.finalpi.clashformagisk.ui.components.formatSpeedParts
 import com.finalpi.clashformagisk.ui.components.specularCardBorder
 import com.finalpi.clashformagisk.ui.components.tactileClickable
 import kotlinx.coroutines.flow.StateFlow
@@ -235,19 +246,32 @@ fun RequestsScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            val searchFocusRequester = remember { FocusRequester() }
             AnimatedContent(
                 targetState = searchExpanded,
                 modifier = Modifier.weight(1f),
-                transitionSpec = { fadeIn(AppMotion.effects(160)) togetherWith fadeOut(AppMotion.effects(110)) },
+                transitionSpec = {
+                    if (targetState) {
+                        (slideInHorizontally(AppMotion.fastSpatial()) { it / 6 } + fadeIn(AppMotion.effects(170))) togetherWith
+                            fadeOut(AppMotion.effects(100))
+                    } else {
+                        fadeIn(AppMotion.effects(170)) togetherWith
+                            (slideOutHorizontally(AppMotion.fastSpatial()) { it / 6 } + fadeOut(AppMotion.effects(110)))
+                    }
+                },
                 label = "reqHeaderSearch"
             ) { searching ->
                 if (searching) {
+                    LaunchedEffect(Unit) {
+                        runCatching { searchFocusRequester.requestFocus() }
+                    }
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(44.dp),
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.42f))
                     ) {
                         Row(
                             modifier = Modifier
@@ -258,7 +282,7 @@ fun RequestsScreen(
                             Icon(
                                 Icons.Rounded.Search,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(8.dp))
@@ -280,7 +304,9 @@ fun RequestsScreen(
                                         color = MaterialTheme.colorScheme.onSurface
                                     ),
                                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(searchFocusRequester)
                                 )
                             }
                             IconButton(
@@ -505,6 +531,9 @@ fun RequestsScreen(
                             }
                         }
                     } else {
+                        val maxActiveSpeed = remember(filteredList) {
+                            filteredList.maxOfOrNull { if (it.active) it.totalSpeed else 0L }?.coerceAtLeast(1024L) ?: 1024L
+                        }
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
@@ -512,8 +541,14 @@ fun RequestsScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(filteredList, key = { it.id }) { item ->
+                                val bwFrac = if (item.active && item.totalSpeed >= 512L) {
+                                    (item.totalSpeed.toFloat() / maxActiveSpeed.toFloat()).coerceIn(0.08f, 1f)
+                                } else {
+                                    0f
+                                }
                                 ConnectionRequestCard(
                                     item = item,
+                                    bandwidthFraction = bwFrac,
                                     onClick = { inspectedConn = item },
                                     modifier = Modifier.animateItem(placementSpec = AppMotion.defaultSpatial())
                                 )
@@ -588,6 +623,8 @@ private fun RequestsTelemetryRibbon(
                 }
             }
 
+            val (downVal, downUnit) = remember(traffic.downBytesPerSec) { formatSpeedParts(traffic.downBytesPerSec) }
+            val (upVal, upUnit) = remember(traffic.upBytesPerSec) { formatSpeedParts(traffic.upBytesPerSec) }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -601,13 +638,13 @@ private fun RequestsTelemetryRibbon(
                             modifier = Modifier.size(13.dp)
                         )
                         Spacer(Modifier.width(2.dp))
-                        Text(
-                            text = formatBytesPerSecCompact(traffic.downBytesPerSec),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontFeatureSettings = "tnum"
-                            ),
-                            color = MaterialTheme.colorScheme.onSurface
+                        RollingNumberText(
+                            text = downVal,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            suffix = " $downUnit",
+                            suffixStyle = MaterialTheme.typography.labelSmall,
+                            suffixColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Text(
@@ -625,13 +662,13 @@ private fun RequestsTelemetryRibbon(
                             modifier = Modifier.size(13.dp)
                         )
                         Spacer(Modifier.width(2.dp))
-                        Text(
-                            text = formatBytesPerSecCompact(traffic.upBytesPerSec),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontFeatureSettings = "tnum"
-                            ),
-                            color = MaterialTheme.colorScheme.onSurface
+                        RollingNumberText(
+                            text = upVal,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            suffix = " $upUnit",
+                            suffixStyle = MaterialTheme.typography.labelSmall,
+                            suffixColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Text(
@@ -700,6 +737,7 @@ private fun RouteFilterChip(
 @Composable
 private fun ConnectionRequestCard(
     item: ConnectionItem,
+    bandwidthFraction: Float,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -869,6 +907,32 @@ private fun ConnectionRequestCard(
                     maxLines = 1
                 )
             }
+            if (bandwidthFraction > 0.01f) {
+                val animatedBw by animateFloatAsState(
+                    targetValue = bandwidthFraction,
+                    animationSpec = AppMotion.effects(280),
+                    label = "connBwBar"
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.5.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(animatedBw.coerceIn(0.06f, 1f))
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(routeTint.copy(alpha = 0.45f), routeTint)
+                                )
+                            )
+                    )
+                }
+            }
             }
         }
     }
@@ -899,7 +963,9 @@ private fun ConnectionDetailSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        shape = AppSheetShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        dragHandle = { AppSheetDragHandle() }
     ) {
         SheetToastPortal()
         Column(

@@ -1,8 +1,11 @@
 package com.finalpi.clashformagisk.ui.components
 
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -90,6 +93,7 @@ import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -125,6 +129,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -137,6 +142,7 @@ import com.finalpi.clashformagisk.data.ProxyOverview
 import com.finalpi.clashformagisk.data.ToastEvent
 import com.finalpi.clashformagisk.data.ToastTone
 import com.finalpi.clashformagisk.ui.theme.AppColors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.BreakIterator
@@ -276,6 +282,144 @@ fun buildScallopedCookiePath(
     }
     path.close()
     return path
+}
+
+/**
+ * Android 13–16 Native 1:1 Predictive Back Container:
+ * Physically scales, rounds corners, and gently shifts the sub-screen along the swipe edge in
+ * lockstep with the user's thumb, springing back smoothly if cancelled or exiting cleanly on commit.
+ */
+@Composable
+fun PredictiveBackContainer(
+    enabled: Boolean = true,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val backProgress = remember { Animatable(0f) }
+    var swipeEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
+
+    PredictiveBackHandler(enabled = enabled) { progressFlow ->
+        try {
+            progressFlow.collect { event ->
+                swipeEdge = event.swipeEdge
+                backProgress.snapTo(event.progress.coerceIn(0f, 1f))
+            }
+            onBack()
+        } catch (_: CancellationException) {
+            backProgress.animateTo(0f, animationSpec = AppMotion.expressiveBloom())
+        }
+    }
+
+    val p = backProgress.value
+    val maxShiftPx = with(LocalDensity.current) { 26.dp.toPx() }
+    val cornerDp = (28f * p).dp
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.24f * p))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val s = 1f - 0.10f * p
+                    scaleX = s
+                    scaleY = s
+                    translationX = (if (swipeEdge == BackEventCompat.EDGE_LEFT) 1f else -1f) * maxShiftPx * p
+                    shape = RoundedCornerShape(cornerDp)
+                    clip = p > 0.004f
+                }
+        ) {
+            content()
+        }
+    }
+}
+
+/**
+ * Precision Per-Digit Rolling Odometer Text (inspired by Apple Fitness & Stash iOS):
+ * Only individual changing digits roll vertically with spring physics; unchanged digits and
+ * punctuation stay completely rock-solid with tabular numerals (`tnum`).
+ */
+@Composable
+fun RollingNumberText(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+    suffix: String = "",
+    suffixStyle: TextStyle = style,
+    suffixColor: Color = color
+) {
+    val tnumStyle = remember(style) { style.copy(fontFeatureSettings = "tnum") }
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.Bottom
+    ) {
+        // Key each slot from the right edge so numeric length changes (e.g. 9.8 -> 10.2) stay anchored cleanly
+        val len = text.length
+        for (i in 0 until len) {
+            val ch = text[i]
+            val slotFromEnd = len - 1 - i
+            if (ch.isDigit()) {
+                androidx.compose.runtime.key("digit_$slotFromEnd") {
+                    AnimatedContent(
+                        targetState = ch,
+                        transitionSpec = {
+                            val up = targetState >= initialState
+                            (slideInVertically(AppMotion.fastSpatial()) { if (up) it else -it } +
+                                fadeIn(AppMotion.effects(140))) togetherWith
+                                (slideOutVertically(AppMotion.fastSpatial()) { if (up) -it else it } +
+                                    fadeOut(AppMotion.effects(100))) using
+                                SizeTransform(clip = true)
+                        },
+                        label = "odometerDigit"
+                    ) { digit ->
+                        Text(
+                            text = digit.toString(),
+                            style = tnumStyle,
+                            color = color,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    text = ch.toString(),
+                    style = tnumStyle,
+                    color = color,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+        if (suffix.isNotEmpty()) {
+            Text(
+                text = suffix,
+                style = suffixStyle,
+                color = suffixColor,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(bottom = 1.dp)
+            )
+        }
+    }
+}
+
+val AppSheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+
+@Composable
+fun AppSheetDragHandle() {
+    Box(
+        modifier = Modifier
+            .padding(top = 10.dp, bottom = 6.dp)
+            .width(38.dp)
+            .height(4.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.30f))
+    )
 }
 
 /**
@@ -519,6 +663,7 @@ fun BloomPowerButton(
         animationSpec = AppMotion.effects(280),
         label = "bloomOuterColor"
     )
+    val auroraSecondary = MaterialTheme.colorScheme.secondary
     val discColor = MaterialTheme.colorScheme.surfaceContainerLow
     val onPrimary = MaterialTheme.colorScheme.onPrimary
     val iconTint = lerp(
@@ -588,7 +733,7 @@ fun BloomPowerButton(
                 )
             }
 
-            // 4. 9-lobed Scalloped Cookie Body
+            // 4. 9-lobed Scalloped Cookie Body with dual-tone Aurora gradient
             val baseR = maxR * (0.82f + 0.11f * cookieProgress.coerceAtLeast(0f))
             val path = buildScallopedCookiePath(
                 center = center,
@@ -597,16 +742,24 @@ fun BloomPowerButton(
                 amplitude = 0.085f,
                 morphProgress = cookieProgress
             )
+            val cookieBrush = Brush.linearGradient(
+                colors = listOf(
+                    outerColor,
+                    lerp(outerColor, auroraSecondary, if (transitioning) 0.15f else 0.44f)
+                ),
+                start = Offset(center.x - baseR, center.y - baseR),
+                end = Offset(center.x + baseR, center.y + baseR)
+            )
             val rotationAngle = if (running || transitioning) spinDeg else cookieProgress * 40f
             rotate(degrees = rotationAngle, pivot = center) {
-                drawPath(path = path, color = outerColor)
+                drawPath(path = path, brush = cookieBrush)
             }
 
-            // 5. Raised Inner Card Disc
+            // 5. Raised Inner Card Disc with subtle top specular highlight rim
             if (discProgress > 0.01f) {
                 val discR = maxR * 0.58f * discProgress.coerceIn(0f, 1.08f)
                 drawCircle(
-                    color = Color.Black.copy(alpha = 0.14f * discProgress.coerceIn(0f, 1f)),
+                    color = Color.Black.copy(alpha = 0.16f * discProgress.coerceIn(0f, 1f)),
                     radius = discR + 2f,
                     center = center + Offset(0f, 3f)
                 )
@@ -614,6 +767,19 @@ fun BloomPowerButton(
                     color = discColor,
                     radius = discR,
                     center = center
+                )
+                drawCircle(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.22f * discProgress.coerceIn(0f, 1f)),
+                            Color.Transparent
+                        ),
+                        startY = center.y - discR,
+                        endY = center.y + discR
+                    ),
+                    radius = discR - 0.5f,
+                    center = center,
+                    style = Stroke(width = 1.dp.toPx())
                 )
             }
 
@@ -1028,6 +1194,8 @@ fun <T> ConnectedButtonGroup(
 /**
  * Physics-Driven Sliding Capsule Segmented Control (inspired by iOS 26 / Mihomo Party / FlClash):
  * The active pill glides smoothly across slots with spring physics rather than popping in place.
+ * Set [frostedIndicator] = true on Hero cards so the active pill uses an elevated tinted glass
+ * capsule instead of competing visually with a solid primary Hero CTA button.
  */
 @Composable
 fun <T> SlidingPillTabs(
@@ -1038,19 +1206,37 @@ fun <T> SlidingPillTabs(
     enabled: Boolean = true,
     height: Dp = 40.dp,
     cornerRadius: Dp = 15.dp,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    frostedIndicator: Boolean = false,
+    stackedIcon: Boolean = false
 ) {
     if (options.isEmpty()) return
     val haptics = LocalHapticFeedback.current
     val selectedIndex = options.indexOfFirst { it.key == selected }.coerceAtLeast(0)
-    val pad = 3.dp
+    val pad = 3.5.dp
     val pillRadius = (cornerRadius - pad).coerceAtLeast(8.dp)
+
+    val indicatorColor = if (frostedIndicator) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
+    val activeContentColor = if (frostedIndicator) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onPrimary
+    }
+    val indicatorBorder = if (frostedIndicator) {
+        BorderStroke(0.85.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.42f))
+    } else {
+        null
+    }
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
-            .graphicsLayer { alpha = if (enabled) 1f else 0.52f },
+            .graphicsLayer { alpha = if (enabled) 1f else 0.50f },
         shape = RoundedCornerShape(cornerRadius),
         color = containerColor,
         border = specularCardBorder()
@@ -1074,8 +1260,9 @@ fun <T> SlidingPillTabs(
                     .width(slotWidth)
                     .fillMaxHeight(),
                 shape = RoundedCornerShape(pillRadius),
-                color = MaterialTheme.colorScheme.primary,
-                shadowElevation = 2.dp
+                color = indicatorColor,
+                border = indicatorBorder,
+                shadowElevation = if (frostedIndicator) 1.dp else 2.dp
             ) {}
 
             // Foreground interactive labels
@@ -1083,13 +1270,13 @@ fun <T> SlidingPillTabs(
                 options.forEach { option ->
                     val isSelected = option.key == selected
                     val fg by animateColorAsState(
-                        targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimary
+                        targetValue = if (isSelected) activeContentColor
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                         animationSpec = AppMotion.effects(180),
                         label = "slidingTabFg"
                     )
                     val iconScale by animateFloatAsState(
-                        targetValue = if (isSelected) 1.08f else 1f,
+                        targetValue = if (isSelected) 1.10f else 1f,
                         animationSpec = AppMotion.fastSpatial(),
                         label = "slidingTabIcon"
                     )
@@ -1110,34 +1297,64 @@ fun <T> SlidingPillTabs(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(horizontal = 6.dp)
-                        ) {
-                            if (option.icon != null) {
+                        if (stackedIcon && option.icon != null) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                                modifier = Modifier.padding(horizontal = 4.dp)
+                            ) {
                                 Icon(
                                     imageVector = option.icon,
                                     contentDescription = null,
                                     tint = fg,
                                     modifier = Modifier
-                                        .size(15.dp)
+                                        .size(18.dp)
                                         .graphicsLayer {
                                             scaleX = iconScale
                                             scaleY = iconScale
                                         }
                                 )
-                                Spacer(Modifier.width(4.dp))
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = option.label,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
+                                    ),
+                                    color = fg,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
-                            Text(
-                                text = option.label,
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                ),
-                                color = fg,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                        } else {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier.padding(horizontal = 6.dp)
+                            ) {
+                                if (option.icon != null) {
+                                    Icon(
+                                        imageVector = option.icon,
+                                        contentDescription = null,
+                                        tint = fg,
+                                        modifier = Modifier
+                                            .size(15.dp)
+                                            .graphicsLayer {
+                                                scaleX = iconScale
+                                                scaleY = iconScale
+                                            }
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                }
+                                Text(
+                                    text = option.label,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                    ),
+                                    color = fg,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
@@ -1514,7 +1731,9 @@ fun LiveOperationBottomSheet(
     ModalBottomSheet(
         onDismissRequest = { if (!running) onDismiss() },
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        shape = AppSheetShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        dragHandle = { AppSheetDragHandle() }
     ) {
         SheetToastPortal()
         Column(

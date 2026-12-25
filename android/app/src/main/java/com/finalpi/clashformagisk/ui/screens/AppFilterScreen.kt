@@ -1,6 +1,5 @@
 package com.finalpi.clashformagisk.ui.screens
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -62,6 +61,7 @@ import com.finalpi.clashformagisk.ui.MainUiState
 import com.finalpi.clashformagisk.ui.components.AppMotion
 import com.finalpi.clashformagisk.ui.components.ConnectedButtonGroup
 import com.finalpi.clashformagisk.ui.components.ConnectedOption
+import com.finalpi.clashformagisk.ui.components.PredictiveBackContainer
 import com.finalpi.clashformagisk.ui.components.tactileClickable
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -72,8 +72,6 @@ fun AppFilterScreen(
     onSave: (AppFilterConfig, Boolean) -> Unit,
     onBack: () -> Unit
 ) {
-    BackHandler(onBack = onBack)
-
     var mode by remember(state.appFilter) { mutableStateOf(state.appFilter.mode) }
     var selected by remember(state.appFilter) { mutableStateOf(state.appFilter.selectedPackages) }
     var query by remember { mutableStateOf("") }
@@ -103,8 +101,9 @@ fun AppFilterScreen(
         if (mode == "blacklist") R.string.app_filter_blacklist_short else R.string.app_filter_whitelist_short
     )
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+    PredictiveBackContainer(onBack = onBack) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
@@ -297,6 +296,7 @@ fun AppFilterScreen(
                 }
             }
         }
+    }
     }
 }
 

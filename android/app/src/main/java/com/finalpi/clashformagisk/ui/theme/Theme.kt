@@ -2,7 +2,11 @@ package com.finalpi.clashformagisk.ui.theme
 
 import android.app.Activity
 import android.os.Build
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -11,6 +15,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -18,6 +23,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import com.finalpi.clashformagisk.data.AccentPreset
 import com.finalpi.clashformagisk.data.ThemeMode
 
 /**
@@ -62,6 +68,123 @@ object AppColors {
     // Terminal / Monospace dark backdrop
     val TerminalBg = Color(0xFF0A0F15)
     val TerminalText = Color(0xFFD0E4DC)
+
+    // Curated Flagship Accent Swatches
+    fun swatchColor(preset: AccentPreset, dark: Boolean): Color = when (preset) {
+        AccentPreset.AURORA_MINT -> if (dark) AuroraMint else EmeraldDeep
+        AccentPreset.OCEAN_COBALT -> if (dark) Color(0xFF60A5FA) else Color(0xFF2563EB)
+        AccentPreset.CYBER_AMETHYST -> if (dark) Color(0xFFC084FC) else Color(0xFF7C3AED)
+        AccentPreset.AMBER_GOLD -> if (dark) Color(0xFFF59E0B) else Color(0xFFD97706)
+    }
+}
+
+private fun buildDarkScheme(preset: AccentPreset): ColorScheme = when (preset) {
+    AccentPreset.AURORA_MINT -> DarkColorScheme
+    AccentPreset.OCEAN_COBALT -> DarkColorScheme.copy(
+        primary = Color(0xFF60A5FA),
+        onPrimary = Color(0xFF062044),
+        primaryContainer = Color(0xFF132F52),
+        onPrimaryContainer = Color(0xFFDBEAFE),
+        secondary = Color(0xFF34D399),
+        secondaryContainer = Color(0xFF10382F),
+        onSecondaryContainer = Color(0xFFA7F3D0)
+    )
+    AccentPreset.CYBER_AMETHYST -> DarkColorScheme.copy(
+        primary = Color(0xFFC084FC),
+        onPrimary = Color(0xFF2B0B4E),
+        primaryContainer = Color(0xFF321A4C),
+        onPrimaryContainer = Color(0xFFF3E8FF),
+        secondary = Color(0xFF38BDF8),
+        secondaryContainer = Color(0xFF133047),
+        onSecondaryContainer = Color(0xFFBAE6FD)
+    )
+    AccentPreset.AMBER_GOLD -> DarkColorScheme.copy(
+        primary = Color(0xFFFBBF24),
+        onPrimary = Color(0xFF2E1A00),
+        primaryContainer = Color(0xFF422C0B),
+        onPrimaryContainer = Color(0xFFFEF3C7),
+        secondary = Color(0xFF38BDF8),
+        tertiary = Color(0xFFFB923C)
+    )
+}
+
+private fun buildLightScheme(preset: AccentPreset): ColorScheme = when (preset) {
+    AccentPreset.AURORA_MINT -> LightColorScheme
+    AccentPreset.OCEAN_COBALT -> LightColorScheme.copy(
+        primary = Color(0xFF2563EB),
+        onPrimary = Color.White,
+        primaryContainer = Color(0xFFDBEAFE),
+        onPrimaryContainer = Color(0xFF1E3A8A),
+        secondary = Color(0xFF0D9488),
+        secondaryContainer = Color(0xFFCCFBF1),
+        onSecondaryContainer = Color(0xFF115E59)
+    )
+    AccentPreset.CYBER_AMETHYST -> LightColorScheme.copy(
+        primary = Color(0xFF7C3AED),
+        onPrimary = Color.White,
+        primaryContainer = Color(0xFFEDE9FE),
+        onPrimaryContainer = Color(0xFF4C1D95),
+        secondary = Color(0xFF0284C7),
+        secondaryContainer = Color(0xFFE0F2FE),
+        onSecondaryContainer = Color(0xFF0C4A6E)
+    )
+    AccentPreset.AMBER_GOLD -> LightColorScheme.copy(
+        primary = Color(0xFFD97706),
+        onPrimary = Color.White,
+        primaryContainer = Color(0xFFFEF3C7),
+        onPrimaryContainer = Color(0xFF78350F),
+        secondary = Color(0xFF0284C7),
+        tertiary = Color(0xFFEA580C)
+    )
+}
+
+@Composable
+private fun ColorScheme.animated(): ColorScheme {
+    val spec = tween<Color>(durationMillis = 300, easing = FastOutSlowInEasing)
+    val primary by animateColorAsState(primary, spec, label = "csPrimary")
+    val onPrimary by animateColorAsState(onPrimary, spec, label = "csOnPrimary")
+    val primaryContainer by animateColorAsState(primaryContainer, spec, label = "csPrimaryC")
+    val onPrimaryContainer by animateColorAsState(onPrimaryContainer, spec, label = "csOnPrimaryC")
+    val secondary by animateColorAsState(secondary, spec, label = "csSecondary")
+    val secondaryContainer by animateColorAsState(secondaryContainer, spec, label = "csSecondaryC")
+    val onSecondaryContainer by animateColorAsState(onSecondaryContainer, spec, label = "csOnSecondaryC")
+    val tertiary by animateColorAsState(tertiary, spec, label = "csTertiary")
+    val background by animateColorAsState(background, spec, label = "csBg")
+    val onBackground by animateColorAsState(onBackground, spec, label = "csOnBg")
+    val surface by animateColorAsState(surface, spec, label = "csSurface")
+    val onSurface by animateColorAsState(onSurface, spec, label = "csOnSurface")
+    val surfaceVariant by animateColorAsState(surfaceVariant, spec, label = "csSurfaceVar")
+    val onSurfaceVariant by animateColorAsState(onSurfaceVariant, spec, label = "csOnSurfaceVar")
+    val surfaceContainerLowest by animateColorAsState(surfaceContainerLowest, spec, label = "csLowest")
+    val surfaceContainerLow by animateColorAsState(surfaceContainerLow, spec, label = "csLow")
+    val surfaceContainer by animateColorAsState(surfaceContainer, spec, label = "csCont")
+    val surfaceContainerHigh by animateColorAsState(surfaceContainerHigh, spec, label = "csHigh")
+    val surfaceContainerHighest by animateColorAsState(surfaceContainerHighest, spec, label = "csHighest")
+    val outline by animateColorAsState(outline, spec, label = "csOutline")
+    val outlineVariant by animateColorAsState(outlineVariant, spec, label = "csOutlineVar")
+    return copy(
+        primary = primary,
+        onPrimary = onPrimary,
+        primaryContainer = primaryContainer,
+        onPrimaryContainer = onPrimaryContainer,
+        secondary = secondary,
+        secondaryContainer = secondaryContainer,
+        onSecondaryContainer = onSecondaryContainer,
+        tertiary = tertiary,
+        background = background,
+        onBackground = onBackground,
+        surface = surface,
+        onSurface = onSurface,
+        surfaceVariant = surfaceVariant,
+        onSurfaceVariant = onSurfaceVariant,
+        surfaceContainerLowest = surfaceContainerLowest,
+        surfaceContainerLow = surfaceContainerLow,
+        surfaceContainer = surfaceContainer,
+        surfaceContainerHigh = surfaceContainerHigh,
+        surfaceContainerHighest = surfaceContainerHighest,
+        outline = outline,
+        outlineVariant = outlineVariant
+    )
 }
 
 private val DarkColorScheme = darkColorScheme(
@@ -146,6 +269,7 @@ private val AppTypography = Typography(
 fun ClashForMagiskTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     dynamicColor: Boolean = false,
+    accentPreset: AccentPreset = AccentPreset.AURORA_MINT,
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -155,13 +279,14 @@ fun ClashForMagiskTheme(
         ThemeMode.LIGHT -> false
     }
     val context = LocalContext.current
-    val colorScheme = when {
+    val targetScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (useDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        useDark -> DarkColorScheme
-        else -> LightColorScheme
+        useDark -> buildDarkScheme(accentPreset)
+        else -> buildLightScheme(accentPreset)
     }
+    val colorScheme = targetScheme.animated()
 
     val view = LocalView.current
     if (!view.isInEditMode) {
