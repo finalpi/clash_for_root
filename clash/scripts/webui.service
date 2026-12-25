@@ -15,6 +15,9 @@ fail() { echo "$1" >&2; exit 1; }
 load_settings() {
   # shellcheck disable=SC1090
   source "${settings_path}"
+  command -v gh_direct_fetch >/dev/null 2>&1 || {
+    [ -f "${scripts_dir}/clash.env" ] && source "${scripts_dir}/clash.env"
+  }
 }
 
 encode_value() { printf '%s' "$1" | busybox base64 | tr -d '\n'; }
@@ -184,7 +187,6 @@ read_latency() {
 read_kernel_info() {
   load_settings
   mihomo_bin="${control_clash_dir}/bin/mihomo"
-  ghproxy_url="https://ghfast.top"
   stable_mode="${mihomo_stable:-enable}"
   mirror_on="${use_ghproxy:-false}"
 
@@ -199,9 +201,15 @@ read_kernel_info() {
   latest_version=""
   if [ -n "${MIHOMO_RELEASE_JSON:-}" ]; then
     latest_version="$(echo "${MIHOMO_RELEASE_JSON}" | busybox sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+  elif [ "${mirror_on}" = "true" ]; then
+    # Force direct bypass of transparent proxy straight to healthy GH mirror
+    if [ "${stable_mode}" = "disable" ]; then
+      latest_version="$(gh_direct_fetch "https://api.github.com/repos/MetaCubeX/mihomo/releases/tags/Prerelease-Alpha" 5 12 'alpha-' | busybox grep -oE 'alpha-[0-9a-z]+' | head -n 1)"
+    else
+      latest_version="$(gh_direct_fetch "https://api.github.com/repos/MetaCubeX/mihomo/releases/latest" 5 12 'tag_name' | busybox sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\(v[0-9.]*\)".*/\1/p' | head -n 1)"
+    fi
   elif [ "${stable_mode}" = "disable" ]; then
     assets_url="https://github.com/MetaCubeX/mihomo/releases/expanded_assets/Prerelease-Alpha"
-    [ "${mirror_on}" = "true" ] && assets_url="${ghproxy_url}/${assets_url}"
     if [ -x "${curl_bin}" ]; then
       latest_version="$("${curl_bin}" -sSL --insecure --connect-timeout 5 --max-time 15 "${assets_url}" 2>/dev/null | busybox grep -oE 'alpha-[0-9a-z]+' | head -n 1)"
     else
@@ -212,9 +220,6 @@ read_kernel_info() {
       latest_url="$("${curl_bin}" -sSIL --insecure --connect-timeout 5 --max-time 15 -o /dev/null -w '%{url_effective}' 'https://github.com/MetaCubeX/mihomo/releases/latest' 2>/dev/null)"
       latest_version="${latest_url##*/}"
       case "${latest_version}" in v[0-9]*.[0-9]*.[0-9]*) ;; *) latest_version="" ;; esac
-      if [ -z "${latest_version}" ] && [ "${mirror_on}" = "true" ]; then
-        latest_version="$("${curl_bin}" -sSL --insecure --connect-timeout 5 --max-time 15 "${ghproxy_url}/https://github.com/MetaCubeX/mihomo/releases/latest" 2>/dev/null | busybox grep -oE 'releases/tag/v[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 | sed 's|releases/tag/||')"
-      fi
     else
       latest_version="$(busybox wget --no-check-certificate -qO- 'https://api.github.com/repos/MetaCubeX/mihomo/releases/latest' 2>/dev/null | head -c 4096 | busybox sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\(v[0-9.]*\)".*/\1/p' | head -n 1)"
     fi

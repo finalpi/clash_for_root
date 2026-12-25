@@ -96,8 +96,8 @@ chmod ugo+x "${service_dir}/clash_service.sh" "$MODPATH/action.sh" "$MODPATH/uni
 
 apply_mirror() {
   ui_print "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-  ui_print "— [1/2] Enable 'ghfast.top' mirror for GitHub downloads?"
-  ui_print "     ↳  是否启用 ghfast.top 加速 GitHub 下载？（国内推荐）"
+  ui_print "— [1/2] Enable direct GitHub mirror (gh-proxy.com, bypasses proxy)?"
+  ui_print "     ↳  是否启用 GitHub 镜像直连加速（绕过代理，国内推荐）？"
   ui_print "— [ Vol UP(+): Yes / 启用 (default 10s) ]"
   ui_print "— [ Vol DOWN(-): No / 不启用 ]"
   START_TIME=$(date +%s)
@@ -105,15 +105,15 @@ apply_mirror() {
     NOW_TIME=$(date +%s)
     timeout 1 getevent -lc 1 2>&1 | grep KEY_VOLUME > "$TMPDIR/events"
     if [ $(( NOW_TIME - START_TIME )) -gt 9 ]; then
-      ui_print "— No input detected after 10s → ghfast mirror enabled."
+      ui_print "— No input detected after 10s → GitHub direct mirror enabled."
       sed -i 's/use_ghproxy=.*/use_ghproxy="true"/' /data/adb/clash/settings.ini
       break
     elif grep -q KEY_VOLUMEUP "$TMPDIR/events"; then
-      ui_print "— ghfast mirror enabled."
+      ui_print "— GitHub direct mirror enabled."
       sed -i 's/use_ghproxy=.*/use_ghproxy="true"/' /data/adb/clash/settings.ini
       break
     elif grep -q KEY_VOLUMEDOWN "$TMPDIR/events"; then
-      ui_print "— ghfast mirror disabled."
+      ui_print "— GitHub direct mirror disabled."
       sed -i 's/use_ghproxy=.*/use_ghproxy="false"/' /data/adb/clash/settings.ini
       break
     fi

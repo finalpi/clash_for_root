@@ -46,6 +46,7 @@ jobs:
         run: |
           bash tests/prepare-mihomo-test.sh
           bash tests/webui-service-test.sh
+          bash tests/gh-direct-bypass-test.sh
           node tests/webui-bridge-test.cjs
 
       - name: Set up JDK 17

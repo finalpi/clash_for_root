@@ -7,11 +7,13 @@ fi
 
 scripts_dir="${0%/*}"
 source /data/adb/clash/settings.ini
+command -v gh_direct_download >/dev/null 2>&1 || {
+  [ -f "${scripts_dir}/clash.env" ] && source "${scripts_dir}/clash.env"
+}
 
 # user agent
 user_agent="clash_for_root"
-# whether to use ghproxy to accelerate GitHub downloads (defaults from settings.ini)
-url_ghproxy="https://ghfast.top"
+# whether to use ghproxy direct-bypass mirrors for GitHub downloads (defaults from settings.ini)
 use_ghproxy="${use_ghproxy:-false}"
 # enable to download latest stable mihomo kernel; disable for alpha prerelease
 mihomo_stable="${mihomo_stable:-enable}"
@@ -36,8 +38,19 @@ upfile() {
     mv "${file}" "${file_bak}" || return 1
   fi
 
-  if [ "${use_ghproxy}" = "true" ] && [[ "${update_url}" == @(https://github.com/*|https://raw.githubusercontent.com/*|https://gist.github.com/*|https://gist.githubusercontent.com/*) ]]; then
-    update_url="${url_ghproxy}/${update_url}"
+  # When GH mirror acceleration is enabled, bypass transparent proxy (TPROXY/REDIRECT/TUN/fake-ip)
+  # and connect directly to healthy GitHub mirrors with automatic failover
+  if [ "${use_ghproxy}" = "true" ] && gh_is_github_url "${update_url}"; then
+    if gh_direct_download "${file}" "${update_url}" "${user_agent}" 30 180; then
+      return 0
+    fi
+    if [ -f "${file_bak}" ]; then
+      mv "${file_bak}" "${file}" || true
+    else
+      rm -f "${file}" || true
+    fi
+    log Error "Direct GH mirror download failed: $(mask_sensitive_url "${update_url}")"
+    return 1
   fi
 
   curl_bin="$(command -v curl 2>/dev/null)"
@@ -149,9 +162,18 @@ upcurl() {
   fi
 
   log Info "Fetching latest static-curl version..."
-  local latest_version
-  latest_version=$($rev1 "https://api.github.com/repos/stunnel/static-curl/releases" \
-    | grep "tag_name" | busybox grep -oE "[0-9.]*" | head -1)
+  local latest_version=""
+  if [ "${use_ghproxy}" = "true" ]; then
+    latest_version=$(gh_direct_fetch "https://api.github.com/repos/stunnel/static-curl/releases/latest" 6 15 'tag_name' \
+      | busybox sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([0-9.]*\)".*/\1/p' | head -n 1)
+  else
+    latest_version=$($rev1 "https://api.github.com/repos/stunnel/static-curl/releases/latest" \
+      | busybox sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([0-9.]*\)".*/\1/p' | head -n 1)
+    if [ -z "${latest_version}" ]; then
+      latest_version=$($rev1 "https://api.github.com/repos/stunnel/static-curl/releases" \
+        | grep "tag_name" | busybox grep -oE "[0-9.]*" | head -1)
+    fi
+  fi
 
   if [ -z "${latest_version}" ]; then
     log Error "Failed to retrieve latest static-curl version."
@@ -411,12 +433,13 @@ upkernel() {
 
   if [ "${mihomo_stable}" = "enable" ]; then
     log Info "Fetching latest stable version..."
-    latest_version=$($rev1 "https://api.github.com/repos/MetaCubeX/mihomo/releases/latest" \
-      | grep "tag_name" | busybox grep -oE "v[0-9.]*" | head -1)
-    if [ -z "${latest_version}" ] && [ "${use_ghproxy}" = "true" ]; then
-      log Info "Retrying stable version lookup via GHProxy mirror: ${url_ghproxy}"
-      latest_version=$($rev1 "${url_ghproxy}/https://github.com/MetaCubeX/mihomo/releases/latest" \
-        | busybox grep -oE "releases/tag/v[0-9]+\.[0-9]+\.[0-9]+" | head -1 | sed 's|releases/tag/||')
+    if [ "${use_ghproxy}" = "true" ]; then
+      log Info "Querying stable release directly via GH mirror (bypassing transparent proxy)..."
+      latest_version=$(gh_direct_fetch "https://api.github.com/repos/MetaCubeX/mihomo/releases/latest" 6 15 'tag_name' \
+        | busybox sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\(v[0-9.]*\)".*/\1/p' | head -n 1)
+    else
+      latest_version=$($rev1 "https://api.github.com/repos/MetaCubeX/mihomo/releases/latest" \
+        | grep "tag_name" | busybox grep -oE "v[0-9.]*" | head -1)
     fi
     if [ -z "${latest_version}" ]; then
       log Error "Failed to retrieve latest stable version."
@@ -426,14 +449,19 @@ upkernel() {
     log Info "Latest stable version: ${tag}"
   else
     log Info "Fetching latest alpha (Prerelease) version..."
-    assets_link="${download_link}"
-    if [ "${use_ghproxy}" = "true" ]; then
-      log Info "Using GHProxy mirror: ${url_ghproxy}"
-      assets_link="${url_ghproxy}/${download_link}"
-    fi
     tag="Prerelease-Alpha"
-    latest_version=$($rev1 "${assets_link}/expanded_assets/${tag}" \
-      | busybox grep -oE "alpha-[0-9a-z]+" | head -1)
+    if [ "${use_ghproxy}" = "true" ]; then
+      log Info "Querying alpha release directly via GH mirror (bypassing transparent proxy)..."
+      latest_version=$(gh_direct_fetch "https://api.github.com/repos/MetaCubeX/mihomo/releases/tags/${tag}" 6 15 'alpha-' \
+        | busybox grep -oE "alpha-[0-9a-z]+" | head -n 1)
+    else
+      latest_version=$($rev1 "${download_link}/expanded_assets/${tag}" \
+        | busybox grep -oE "alpha-[0-9a-z]+" | head -1)
+      if [ -z "${latest_version}" ]; then
+        latest_version=$($rev1 "https://api.github.com/repos/MetaCubeX/mihomo/releases/tags/${tag}" \
+          | busybox grep -oE "alpha-[0-9a-z]+" | head -1)
+      fi
+    fi
     if [ -z "${latest_version}" ]; then
       log Error "Failed to retrieve latest alpha version."
       return 1

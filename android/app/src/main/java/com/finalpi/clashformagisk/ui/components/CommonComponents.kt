@@ -108,10 +108,18 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
@@ -354,6 +362,66 @@ private val NumericRollEasing: Easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
  * - Smooth critically-damped exponential deceleration (zero spring bounce jitter) with gentle
  *   optical scale (`0.84f <-> 1.0f`) and soft top/bottom feathered edge fade (`Offscreen` `DstIn`).
  */
+/**
+ * Returns true only while the host Activity is actively RESUMED on screen so infinite animations
+ * never keep ticking during Android "Top Sleeping" / AOD / backgrounded states.
+ */
+@Composable
+private fun rememberIsResumed(): Boolean {
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    return lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+}
+
+/**
+ * Custom layout that measures a static [anchor] (e.g. transparent "8" or unit text) alongside
+ * animated [content], sizes to their union, and EXPLICITLY publishes ONLY [anchor]'s immutable
+ * [FirstBaseline] to the parent Row.
+ *
+ * Unlike `Box`, which does not propagate `FirstBaseline` (causing bare separator characters such as
+ * `'h'`, `':'`, or `'.'` to float an entire line above digit boxes when mixed with `alignByBaseline`),
+ * this guarantees exact pixel-locked baseline alignment across digits, separators, and suffixes.
+ */
+@Composable
+private fun BaselineAnchoredSlot(
+    anchor: @Composable () -> Unit,
+    content: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    contentAlignment: Alignment = Alignment.Center
+) {
+    Layout(
+        content = {
+            anchor()
+            content()
+        },
+        modifier = modifier
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val anchorPlaceable = measurables[0].measure(loose)
+        val contentPlaceable = measurables[1].measure(loose)
+        val width = maxOf(anchorPlaceable.width, contentPlaceable.width)
+        val height = maxOf(anchorPlaceable.height, contentPlaceable.height)
+        val anchorOffset = contentAlignment.align(
+            IntSize(anchorPlaceable.width, anchorPlaceable.height),
+            IntSize(width, height),
+            layoutDirection
+        )
+        val contentOffset = contentAlignment.align(
+            IntSize(contentPlaceable.width, contentPlaceable.height),
+            IntSize(width, height),
+            layoutDirection
+        )
+        val anchorBaseline = anchorPlaceable[FirstBaseline]
+        val lines: Map<AlignmentLine, Int> = if (anchorBaseline != AlignmentLine.Unspecified) {
+            mapOf(FirstBaseline to anchorOffset.y + anchorBaseline)
+        } else {
+            emptyMap()
+        }
+        layout(width, height, alignmentLines = lines) {
+            contentPlaceable.placeRelative(contentOffset.x, contentOffset.y)
+        }
+    }
+}
+
 @Composable
 fun RollingNumberText(
     text: String,
@@ -419,97 +487,105 @@ fun RollingNumberText(
             val slotFromEnd = len - 1 - i
             if (ch.isDigit()) {
                 androidx.compose.runtime.key("digit_$slotFromEnd") {
-                    Box(
+                    BaselineAnchoredSlot(
                         modifier = Modifier.alignByBaseline(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        // Phantom anchor exposes exact FirstBaseline & locks tabular numeral width
-                        Text(
-                            text = "8",
-                            style = cleanNumStyle,
-                            color = Color.Transparent,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        Box(
-                            modifier = Modifier
-                                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                                .drawWithContent {
-                                    drawContent()
-                                    drawRect(brush = featherMask, blendMode = BlendMode.DstIn)
+                        contentAlignment = Alignment.Center,
+                        anchor = {
+                            Text(
+                                text = "8",
+                                style = cleanNumStyle,
+                                color = Color.Transparent,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        },
+                        content = {
+                            Box(
+                                modifier = Modifier
+                                    .clipToBounds()
+                                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                                    .drawWithContent {
+                                        drawContent()
+                                        drawRect(brush = featherMask, blendMode = BlendMode.DstIn)
+                                    }
+                                    .padding(vertical = 2.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                AnimatedContent(
+                                    targetState = ch,
+                                    transitionSpec = {
+                                        val dir = if (rollingUp) 1 else -1
+                                        (slideInVertically(
+                                            animationSpec = tween(360, easing = NumericRollEasing)
+                                        ) { (it * 0.64f * dir).roundToInt() } +
+                                            fadeIn(tween(260, easing = NumericRollEasing)) +
+                                            scaleIn(tween(360, easing = NumericRollEasing), initialScale = 0.84f)) togetherWith
+                                            (slideOutVertically(
+                                                animationSpec = tween(300, easing = FastOutSlowInEasing)
+                                            ) { (-it * 0.64f * dir).roundToInt() } +
+                                                fadeOut(tween(180, easing = FastOutLinearInEasing)) +
+                                                scaleOut(tween(280, easing = FastOutSlowInEasing), targetScale = 0.84f)) using
+                                            SizeTransform(clip = false)
+                                    },
+                                    label = "appleNumericDigit"
+                                ) { digit ->
+                                    Text(
+                                        text = digit.toString(),
+                                        style = cleanNumStyle,
+                                        color = color,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
                                 }
-                                .padding(vertical = 2.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            AnimatedContent(
-                                targetState = ch,
-                                transitionSpec = {
-                                    val dir = if (rollingUp) 1 else -1
-                                    (slideInVertically(
-                                        animationSpec = tween(360, easing = NumericRollEasing)
-                                    ) { (it * 0.64f * dir).roundToInt() } +
-                                        fadeIn(tween(260, easing = NumericRollEasing)) +
-                                        scaleIn(tween(360, easing = NumericRollEasing), initialScale = 0.84f)) togetherWith
-                                        (slideOutVertically(
-                                            animationSpec = tween(300, easing = FastOutSlowInEasing)
-                                        ) { (-it * 0.64f * dir).roundToInt() } +
-                                            fadeOut(tween(180, easing = FastOutLinearInEasing)) +
-                                            scaleOut(tween(280, easing = FastOutSlowInEasing), targetScale = 0.84f)) using
-                                        SizeTransform(clip = false)
-                                },
-                                label = "appleNumericDigit"
-                            ) { digit ->
-                                Text(
-                                    text = digit.toString(),
-                                    style = cleanNumStyle,
-                                    color = color,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
                             }
                         }
-                    }
+                    )
                 }
             } else {
-                Text(
-                    text = ch.toString(),
-                    style = cleanNumStyle,
-                    color = color,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.alignByBaseline()
-                )
-            }
-        }
-        if (suffix.isNotEmpty()) {
-            Box(
-                modifier = Modifier.alignByBaseline(),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Text(
-                    text = suffix,
-                    style = cleanSufStyle,
-                    color = Color.Transparent,
-                    maxLines = 1,
-                    softWrap = false
-                )
-                AnimatedContent(
-                    targetState = suffix,
-                    transitionSpec = {
-                        fadeIn(tween(220, easing = NumericRollEasing)) togetherWith
-                            fadeOut(tween(140, easing = FastOutLinearInEasing))
-                    },
-                    label = "appleNumericSuffix"
-                ) { unit ->
+                androidx.compose.runtime.key("sep_$slotFromEnd") {
                     Text(
-                        text = unit,
-                        style = cleanSufStyle,
-                        color = suffixColor,
+                        text = ch.toString(),
+                        style = cleanNumStyle,
+                        color = color,
                         maxLines = 1,
-                        softWrap = false
+                        softWrap = false,
+                        modifier = Modifier.alignByBaseline()
                     )
                 }
             }
+        }
+        if (suffix.isNotEmpty()) {
+            BaselineAnchoredSlot(
+                modifier = Modifier.alignByBaseline(),
+                contentAlignment = Alignment.CenterStart,
+                anchor = {
+                    Text(
+                        text = suffix,
+                        style = cleanSufStyle,
+                        color = Color.Transparent,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                },
+                content = {
+                    AnimatedContent(
+                        targetState = suffix,
+                        transitionSpec = {
+                            fadeIn(tween(220, easing = NumericRollEasing)) togetherWith
+                                fadeOut(tween(140, easing = FastOutLinearInEasing))
+                        },
+                        label = "appleNumericSuffix"
+                    ) { unit ->
+                        Text(
+                            text = unit,
+                            style = cleanSufStyle,
+                            color = suffixColor,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            )
         }
     }
 }
@@ -595,14 +671,16 @@ fun BloomCardBackdrop(
     modifier: Modifier = Modifier
 ) {
     val active = running || transitioning
+    val isResumed = rememberIsResumed()
     val openProgress by animateFloatAsState(
         targetValue = if (running) 1f else if (transitioning) 0.68f else 0f,
         animationSpec = tween(durationMillis = 680, easing = AppMotion.emphasizedDecelerate),
         label = "bloomBackdropOpen"
     )
-    val ambientSpin = if (active) {
+    // Draw-phase-only spin gated on RESUMED: keeps lush aurora drift with zero recomposition & zero screen-off drain
+    val ambientSpinState = if (active && isResumed) {
         val infiniteTransition = rememberInfiniteTransition(label = "bloomBackdropSpin")
-        val deg by infiniteTransition.animateFloat(
+        infiniteTransition.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(
@@ -611,10 +689,7 @@ fun BloomCardBackdrop(
             ),
             label = "bloomSpinDeg"
         )
-        deg
-    } else {
-        -28f
-    }
+    } else null
     val tintColor by animateColorAsState(
         targetValue = when {
             transitioning -> MaterialTheme.colorScheme.tertiary
@@ -626,30 +701,27 @@ fun BloomCardBackdrop(
     )
     val secondaryColor = MaterialTheme.colorScheme.secondary
 
-    Canvas(modifier = modifier.fillMaxSize()) {
-        val anchorX = size.width * anchorEndFraction
-        val anchorY = size.height * 0.44f
-        val minDim = minOf(size.width, size.height)
-        val restRadius = minDim * 0.28f
-        val openRadius = max(size.width * 0.56f, minDim * 0.85f)
-        val radius = restRadius + (openRadius - restRadius) * openProgress
-
-        val centerAlpha = if (active) 0.22f else 0.08f
-        val edgeAlpha = if (active) 0.03f else 0.01f
-
-        val center = Offset(anchorX - size.width * 0.04f * openProgress, anchorY)
-        val shapePath = buildScallopedCookiePath(
-            center = center,
-            baseRadius = radius,
-            lobes = 6,
-            amplitude = 0.11f,
-            morphProgress = openProgress
-        )
-
-        rotate(degrees = ambientSpin, pivot = center) {
-            drawPath(
-                path = shapePath,
-                brush = Brush.radialGradient(
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .drawWithCache {
+                val anchorX = size.width * anchorEndFraction
+                val anchorY = size.height * 0.44f
+                val minDim = minOf(size.width, size.height)
+                val restRadius = minDim * 0.28f
+                val openRadius = max(size.width * 0.56f, minDim * 0.85f)
+                val radius = restRadius + (openRadius - restRadius) * openProgress
+                val centerAlpha = if (active) 0.22f else 0.08f
+                val edgeAlpha = if (active) 0.03f else 0.01f
+                val center = Offset(anchorX - size.width * 0.04f * openProgress, anchorY)
+                val shapePath = buildScallopedCookiePath(
+                    center = center,
+                    baseRadius = radius,
+                    lobes = 6,
+                    amplitude = 0.11f,
+                    morphProgress = openProgress
+                )
+                val primaryBrush = Brush.radialGradient(
                     colors = listOf(
                         tintColor.copy(alpha = centerAlpha),
                         secondaryColor.copy(alpha = centerAlpha * 0.46f),
@@ -658,31 +730,36 @@ fun BloomCardBackdrop(
                     center = center,
                     radius = radius * 1.18f
                 )
-            )
-        }
+                val secRadius = minDim * 0.56f * openProgress
+                val secColors = listOf(
+                    secondaryColor.copy(alpha = 0.13f * openProgress),
+                    Color.Transparent
+                )
 
-        // Secondary softly counter-orbiting aurora orb for rich dimensional depth while live
-        if (openProgress > 0.04f) {
-            val orbitRad = (-ambientSpin * 0.65f) * (PI / 180.0)
-            val secCenter = Offset(
-                x = size.width * 0.22f + (minDim * 0.12f * cos(orbitRad)).toFloat(),
-                y = size.height * 0.28f + (minDim * 0.08f * sin(orbitRad)).toFloat()
-            )
-            val secRadius = minDim * 0.56f * openProgress
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        secondaryColor.copy(alpha = 0.13f * openProgress),
-                        Color.Transparent
-                    ),
-                    center = secCenter,
-                    radius = secRadius
-                ),
-                radius = secRadius,
-                center = secCenter
-            )
-        }
-    }
+                onDrawBehind {
+                    val ambientSpin = ambientSpinState?.value ?: if (running) 18f else -28f
+                    rotate(degrees = ambientSpin, pivot = center) {
+                        drawPath(path = shapePath, brush = primaryBrush)
+                    }
+                    if (openProgress > 0.04f) {
+                        val orbitRad = (-ambientSpin * 0.65f) * (PI / 180.0)
+                        val secCenter = Offset(
+                            x = size.width * 0.22f + (minDim * 0.12f * cos(orbitRad)).toFloat(),
+                            y = size.height * 0.28f + (minDim * 0.08f * sin(orbitRad)).toFloat()
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = secColors,
+                                center = secCenter,
+                                radius = secRadius
+                            ),
+                            radius = secRadius,
+                            center = secCenter
+                        )
+                    }
+                }
+            }
+    )
 }
 
 /**
@@ -731,9 +808,12 @@ fun BloomPowerButton(
         prevRunning = running
     }
 
-    val spinDeg = if (running || transitioning) {
+    val isResumed = rememberIsResumed()
+
+    // Draw-phase-only spin gated on RESUMED: rotates smoothly via cached path with 0 recomposition & 0 screen-off drain
+    val spinDegState = if ((running || transitioning) && isResumed) {
         val spinTransition = rememberInfiniteTransition(label = "bloomButtonSpin")
-        val deg by spinTransition.animateFloat(
+        spinTransition.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(
@@ -742,14 +822,11 @@ fun BloomPowerButton(
             ),
             label = "bloomBtnSpinDeg"
         )
-        deg
-    } else {
-        0f
-    }
+    } else null
 
-    val arcSweepStart = if (transitioning) {
+    val arcSweepStartState = if (transitioning && isResumed) {
         val arcTransition = rememberInfiniteTransition(label = "bloomArcSpin")
-        val deg by arcTransition.animateFloat(
+        arcTransition.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(
@@ -758,14 +835,11 @@ fun BloomPowerButton(
             ),
             label = "bloomArcStart"
         )
-        deg
-    } else {
-        0f
-    }
+    } else null
 
-    val standbyBreath = if (!running && !transitioning && enabled) {
+    val standbyBreathState = if (!running && !transitioning && enabled && isResumed) {
         val breathTransition = rememberInfiniteTransition(label = "bloomStandbyBreath")
-        val v by breathTransition.animateFloat(
+        breathTransition.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
@@ -774,10 +848,7 @@ fun BloomPowerButton(
             ),
             label = "standbyBreathVal"
         )
-        v
-    } else {
-        0f
-    }
+    } else null
 
     val outerColor by animateColorAsState(
         targetValue = when {
@@ -809,119 +880,128 @@ fun BloomPowerButton(
             },
         contentAlignment = Alignment.Center
     ) {
-        // Unclipped ambient glow halo + shockwave + scalloped cookie layer
-        Canvas(
+        // Unclipped ambient glow halo + shockwave + cached scalloped cookie layer (zero per-frame Path allocation)
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { clip = false }
-        ) {
-            val center = Offset(this.size.width / 2f, this.size.height / 2f)
-            val maxR = this.size.minDimension / 2f
-
-            // 1. Subtle ambient breathing ring while stopped (gentle tap affordance)
-            if (!running && !transitioning && enabled) {
-                val breathR = maxR * (0.86f + 0.22f * standbyBreath)
-                drawCircle(
-                    color = outerColor.copy(alpha = 0.24f * (1f - standbyBreath)),
-                    radius = breathR,
-                    center = center,
-                    style = Stroke(width = 2.dp.toPx())
-                )
-            }
-
-            // 2. Soft luminous outer aura when active
-            if (cookieProgress > 0.05f) {
-                val glowR = maxR * (1.28f + 0.08f * cookieProgress.coerceAtLeast(0f))
-                drawCircle(
-                    brush = Brush.radialGradient(
+                .drawWithCache {
+                    val center = Offset(this.size.width / 2f, this.size.height / 2f)
+                    val maxR = this.size.minDimension / 2f
+                    val glowR = maxR * (1.28f + 0.08f * cookieProgress.coerceAtLeast(0f))
+                    val glowBrush = Brush.radialGradient(
                         colors = listOf(
                             outerColor.copy(alpha = 0.28f * cookieProgress.coerceIn(0f, 1f)),
                             Color.Transparent
                         ),
                         center = center,
                         radius = glowR
-                    ),
-                    radius = glowR,
-                    center = center
-                )
-            }
-
-            // 3. Expanding Shockwave Ripple Ring on Start!
-            val sw = shockwave.value
-            if (sw in 0.001f..0.995f) {
-                val swR = maxR * (0.85f + 0.72f * sw)
-                drawCircle(
-                    color = outerColor.copy(alpha = 0.42f * (1f - sw)),
-                    radius = swR,
-                    center = center,
-                    style = Stroke(width = (3.4f * (1f - sw * 0.65f)).dp.toPx())
-                )
-            }
-
-            // 4. 9-lobed Scalloped Cookie Body with dual-tone Aurora gradient
-            val baseR = maxR * (0.82f + 0.11f * cookieProgress.coerceAtLeast(0f))
-            val path = buildScallopedCookiePath(
-                center = center,
-                baseRadius = baseR,
-                lobes = 9,
-                amplitude = 0.085f,
-                morphProgress = cookieProgress
-            )
-            val cookieBrush = Brush.linearGradient(
-                colors = listOf(
-                    outerColor,
-                    lerp(outerColor, auroraSecondary, if (transitioning) 0.15f else 0.44f)
-                ),
-                start = Offset(center.x - baseR, center.y - baseR),
-                end = Offset(center.x + baseR, center.y + baseR)
-            )
-            val rotationAngle = if (running || transitioning) spinDeg else cookieProgress * 40f
-            rotate(degrees = rotationAngle, pivot = center) {
-                drawPath(path = path, brush = cookieBrush)
-            }
-
-            // 5. Raised Inner Card Disc with subtle top specular highlight rim
-            if (discProgress > 0.01f) {
-                val discR = maxR * 0.58f * discProgress.coerceIn(0f, 1.08f)
-                drawCircle(
-                    color = Color.Black.copy(alpha = 0.16f * discProgress.coerceIn(0f, 1f)),
-                    radius = discR + 2f,
-                    center = center + Offset(0f, 3f)
-                )
-                drawCircle(
-                    color = discColor,
-                    radius = discR,
-                    center = center
-                )
-                drawCircle(
-                    brush = Brush.verticalGradient(
+                    )
+                    val baseR = maxR * (0.82f + 0.11f * cookieProgress.coerceAtLeast(0f))
+                    val cookiePath = buildScallopedCookiePath(
+                        center = center,
+                        baseRadius = baseR,
+                        lobes = 9,
+                        amplitude = 0.085f,
+                        morphProgress = cookieProgress
+                    )
+                    val cookieBrush = Brush.linearGradient(
+                        colors = listOf(
+                            outerColor,
+                            lerp(outerColor, auroraSecondary, if (transitioning) 0.15f else 0.44f)
+                        ),
+                        start = Offset(center.x - baseR, center.y - baseR),
+                        end = Offset(center.x + baseR, center.y + baseR)
+                    )
+                    val discR = maxR * 0.58f * discProgress.coerceIn(0f, 1.08f)
+                    val discRimBrush = Brush.verticalGradient(
                         colors = listOf(
                             Color.White.copy(alpha = 0.22f * discProgress.coerceIn(0f, 1f)),
                             Color.Transparent
                         ),
                         startY = center.y - discR,
                         endY = center.y + discR
-                    ),
-                    radius = discR - 0.5f,
-                    center = center,
-                    style = Stroke(width = 1.dp.toPx())
-                )
-            }
+                    )
+                    val arcR = maxR * 0.44f
+                    val arcStroke = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
+                    val rimStroke = Stroke(width = 1.dp.toPx())
+                    val breathStroke = Stroke(width = 2.dp.toPx())
 
-            // 6. Crisp Orbiting Progress Arc while starting / stopping / restarting
-            if (transitioning) {
-                val arcR = maxR * 0.44f
-                drawArc(
-                    color = outerColor,
-                    startAngle = arcSweepStart,
-                    sweepAngle = 115f,
-                    useCenter = false,
-                    topLeft = Offset(center.x - arcR, center.y - arcR),
-                    size = Size(arcR * 2f, arcR * 2f),
-                    style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
-                )
-            }
-        }
+                    onDrawBehind {
+                        // 1. Subtle ambient breathing ring while stopped (gentle tap affordance)
+                        if (!running && !transitioning && enabled && standbyBreathState != null) {
+                            val standbyBreath = standbyBreathState.value
+                            val breathR = maxR * (0.86f + 0.22f * standbyBreath)
+                            drawCircle(
+                                color = outerColor.copy(alpha = 0.24f * (1f - standbyBreath)),
+                                radius = breathR,
+                                center = center,
+                                style = breathStroke
+                            )
+                        }
+
+                        // 2. Soft luminous outer aura when active
+                        if (cookieProgress > 0.05f) {
+                            drawCircle(
+                                brush = glowBrush,
+                                radius = glowR,
+                                center = center
+                            )
+                        }
+
+                        // 3. Expanding Shockwave Ripple Ring on Start!
+                        val sw = shockwave.value
+                        if (sw in 0.001f..0.995f) {
+                            val swR = maxR * (0.85f + 0.72f * sw)
+                            drawCircle(
+                                color = outerColor.copy(alpha = 0.42f * (1f - sw)),
+                                radius = swR,
+                                center = center,
+                                style = Stroke(width = (3.4f * (1f - sw * 0.65f)).dp.toPx())
+                            )
+                        }
+
+                        // 4. Cached 9-lobed Scalloped Cookie Body with dual-tone Aurora gradient
+                        val rotationAngle = spinDegState?.value ?: (cookieProgress * 20f)
+                        rotate(degrees = rotationAngle, pivot = center) {
+                            drawPath(path = cookiePath, brush = cookieBrush)
+                        }
+
+                        // 5. Raised Inner Card Disc with subtle top specular highlight rim
+                        if (discProgress > 0.01f) {
+                            drawCircle(
+                                color = Color.Black.copy(alpha = 0.16f * discProgress.coerceIn(0f, 1f)),
+                                radius = discR + 2f,
+                                center = center + Offset(0f, 3f)
+                            )
+                            drawCircle(
+                                color = discColor,
+                                radius = discR,
+                                center = center
+                            )
+                            drawCircle(
+                                brush = discRimBrush,
+                                radius = discR - 0.5f,
+                                center = center,
+                                style = rimStroke
+                            )
+                        }
+
+                        // 6. Crisp Orbiting Progress Arc while starting / stopping / restarting
+                        if (transitioning) {
+                            drawArc(
+                                color = outerColor,
+                                startAngle = arcSweepStartState?.value ?: 0f,
+                                sweepAngle = 115f,
+                                useCenter = false,
+                                topLeft = Offset(center.x - arcR, center.y - arcR),
+                                size = Size(arcR * 2f, arcR * 2f),
+                                style = arcStroke
+                            )
+                        }
+                    }
+                }
+        )
 
         // Bounded circular touch target & Material ripple overlay
         Box(
@@ -1603,21 +1683,23 @@ fun StatusPulseDot(
         animationSpec = AppMotion.effects(280),
         label = "pulseColor"
     )
-    val infiniteTransition = rememberInfiniteTransition(label = "statusPulse")
-    val pulseScale by infiniteTransition.animateFloat(
+    val isResumed = rememberIsResumed()
+    val animatePulse = (running || transitioning) && isResumed
+    val pulseTransition = if (animatePulse) rememberInfiniteTransition(label = "statusPulse") else null
+    val pulseScaleState = pulseTransition?.animateFloat(
         initialValue = 0.72f,
         targetValue = 1.65f,
         animationSpec = infiniteRepeatable(
-            animation = tween(if (transitioning) 650 else 1700, easing = FastOutSlowInEasing),
+            animation = tween(if (transitioning) 650 else 1900, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "pulseScale"
     )
-    val pulseAlpha by infiniteTransition.animateFloat(
+    val pulseAlphaState = pulseTransition?.animateFloat(
         initialValue = 0.36f,
         targetValue = 0.05f,
         animationSpec = infiniteRepeatable(
-            animation = tween(if (transitioning) 650 else 1700, easing = FastOutSlowInEasing),
+            animation = tween(if (transitioning) 650 else 1900, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "pulseAlpha"
@@ -1630,9 +1712,15 @@ fun StatusPulseDot(
         if (running || transitioning) {
             Box(
                 modifier = Modifier
-                    .size((11f * pulseScale).dp)
+                    .size(11.dp)
+                    .graphicsLayer {
+                        val s = pulseScaleState?.value ?: 1.15f
+                        scaleX = s
+                        scaleY = s
+                        alpha = pulseAlphaState?.value ?: 0.22f
+                    }
                     .clip(CircleShape)
-                    .background(activeColor.copy(alpha = pulseAlpha))
+                    .background(activeColor)
             )
         }
         Box(
@@ -1718,9 +1806,10 @@ fun MiniAreaSparkline(
     )
     val latestValue = history.lastOrNull() ?: 0L
     val hasActiveFlow = latestValue > 0L
-    val headPulse = if (hasActiveFlow) {
+    val isResumed = rememberIsResumed()
+    val headPulseState = if (hasActiveFlow && isResumed) {
         val pulseTransition = rememberInfiniteTransition(label = "sparkHeadPulse")
-        val p by pulseTransition.animateFloat(
+        pulseTransition.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
@@ -1729,10 +1818,7 @@ fun MiniAreaSparkline(
             ),
             label = "sparkHeadPulseVal"
         )
-        p
-    } else {
-        0f
-    }
+    } else null
     val guideColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.08f)
 
     Canvas(modifier = modifier) {
@@ -1810,6 +1896,7 @@ fun MiniAreaSparkline(
 
         // Luminous pulsing live-head point at the latest sample
         if (hasActiveFlow) {
+            val headPulse = headPulseState?.value ?: 0.35f
             val haloR = (5.5f + 4.5f * headPulse).dp.toPx()
             drawCircle(
                 brush = Brush.radialGradient(

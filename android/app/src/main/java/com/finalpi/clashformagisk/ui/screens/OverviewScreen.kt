@@ -340,14 +340,18 @@ fun OverviewScreen(
                                         label = "heroBigReadoutMode"
                                     ) { isUptime ->
                                         if (isUptime) {
+                                            val (uptimeDisplay, uptimeSeconds) = remember(state.status.uptime) {
+                                                formatUptimeDisplay(state.status.uptime)
+                                            }
                                             RollingNumberText(
-                                                text = state.status.uptime,
+                                                text = uptimeDisplay,
                                                 style = MaterialTheme.typography.displaySmall.copy(
                                                     fontSize = 35.sp,
                                                     lineHeight = 40.sp,
                                                     letterSpacing = (-1.0).sp
                                                 ),
-                                                color = MaterialTheme.colorScheme.onSurface
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                numericValueHint = uptimeSeconds
                                             )
                                         } else {
                                             val headline = when {
@@ -1673,4 +1677,53 @@ fun KernelManagementSheet(
             }
         }
     }
+}
+
+private val BUSYBOX_HOURS_REGEX = Regex("^(\\d+)h(\\d{1,2})$", RegexOption.IGNORE_CASE)
+private val BUSYBOX_DAYS_REGEX = Regex("^(\\d+)d(\\d{1,2})$", RegexOption.IGNORE_CASE)
+private val COLON_MMSS_REGEX = Regex("^(\\d{1,2}):(\\d{2})$")
+private val COLON_HHMMSS_REGEX = Regex("^(\\d+):(\\d{2}):(\\d{2})$")
+private val COLON_D_HHMMSS_REGEX = Regex("^(\\d+)-(\\d{1,2}):(\\d{2}):(\\d{2})$")
+
+/**
+ * Formats BusyBox / Toybox `ps -o etime` strings cleanly (e.g. `8h12` -> `8h 12m`, `2d05` -> `2d 05h`)
+ * and returns monotonic total seconds so [RollingNumberText] always rolls upward across unit boundaries.
+ */
+internal fun formatUptimeDisplay(raw: String): Pair<String, Double?> {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return "" to null
+
+    BUSYBOX_HOURS_REGEX.matchEntire(trimmed)?.let { m ->
+        val h = m.groupValues[1].toLongOrNull() ?: return trimmed to null
+        val min = m.groupValues[2].toLongOrNull() ?: return trimmed to null
+        val display = "${h}h ${m.groupValues[2].padStart(2, '0')}m"
+        return display to (h * 3600L + min * 60L).toDouble()
+    }
+    BUSYBOX_DAYS_REGEX.matchEntire(trimmed)?.let { m ->
+        val d = m.groupValues[1].toLongOrNull() ?: return trimmed to null
+        val h = m.groupValues[2].toLongOrNull() ?: return trimmed to null
+        val display = "${d}d ${m.groupValues[2].padStart(2, '0')}h"
+        return display to (d * 86400L + h * 3600L).toDouble()
+    }
+    COLON_D_HHMMSS_REGEX.matchEntire(trimmed)?.let { m ->
+        val d = m.groupValues[1].toLongOrNull() ?: return trimmed to null
+        val h = m.groupValues[2].toLongOrNull() ?: return trimmed to null
+        val min = m.groupValues[3].toLongOrNull() ?: return trimmed to null
+        val sec = m.groupValues[4].toLongOrNull() ?: return trimmed to null
+        val display = "${d}d ${h.toString().padStart(2, '0')}h"
+        return display to (d * 86400L + h * 3600L + min * 60L + sec).toDouble()
+    }
+    COLON_HHMMSS_REGEX.matchEntire(trimmed)?.let { m ->
+        val h = m.groupValues[1].toLongOrNull() ?: return trimmed to null
+        val min = m.groupValues[2].toLongOrNull() ?: return trimmed to null
+        val sec = m.groupValues[3].toLongOrNull() ?: return trimmed to null
+        val display = "${h}h ${m.groupValues[2]}m"
+        return display to (h * 3600L + min * 60L + sec).toDouble()
+    }
+    COLON_MMSS_REGEX.matchEntire(trimmed)?.let { m ->
+        val min = m.groupValues[1].toLongOrNull() ?: return trimmed to null
+        val sec = m.groupValues[2].toLongOrNull() ?: return trimmed to null
+        return trimmed to (min * 60L + sec).toDouble()
+    }
+    return trimmed to null
 }

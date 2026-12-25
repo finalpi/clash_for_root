@@ -52,7 +52,7 @@
     <string name="setup_step_start_title">Start transparent proxy</string>
     <string name="setup_step_start_desc">Everything is ready — turn on Clash for Root now.</string>
     <string name="setup_step_start_btn">Start</string>
-    <string name="setup_mirror_chip">ghfast.top mirror</string>
+    <string name="setup_mirror_chip">GitHub mirror (direct)</string>
     <string name="setup_need_core_toast">Install the Mihomo core first before starting</string>
     <string name="setup_need_sub_toast">Add a subscription config first before starting</string>
     <string name="status_setup_needed_sub">Complete quick setup above</string>
@@ -107,14 +107,14 @@
     <string name="kernel_channel_stable">Stable</string>
     <string name="kernel_channel_alpha">Alpha</string>
     <string name="kernel_mirror_title">GitHub Mirror</string>
-    <string name="kernel_mirror_desc">Accelerate downloads via ghfast.top</string>
+    <string name="kernel_mirror_desc">Bypass proxy &amp; connect directly to GitHub mirrors</string>
     <string name="kernel_check">Check</string>
     <string name="kernel_update_to">Update to %1$s</string>
     <string name="kernel_install_update">Install / Update</string>
     <string name="kernel_dialog_title">Update Mihomo Core</string>
     <string name="kernel_dialog_msg">Download and install Mihomo %1$s (%2$s)? Active service will restart automatically.</string>
-    <string name="kernel_via_mirror">via ghfast.top</string>
-    <string name="kernel_via_direct">direct GitHub</string>
+    <string name="kernel_via_mirror">mirror direct</string>
+    <string name="kernel_via_direct">GitHub official</string>
     <string name="kernel_confirm_update">Update</string>
 
     <!-- Proxies -->
@@ -430,8 +430,8 @@
     <string name="op_failed">%1$s failed</string>
     <string name="op_finished_fallback">Completed.</string>
     <string name="op_failed_fallback">Failed (exit code %1$d).</string>
-    <string name="mirror_enabled">ghfast.top mirror enabled</string>
-    <string name="mirror_disabled">Mirror disabled (direct GitHub)</string>
+    <string name="mirror_enabled">Mirror enabled (direct bypass)</string>
+    <string name="mirror_disabled">Mirror disabled (GitHub official)</string>
     <string name="channel_stable_toast">Switched to Stable channel</string>
     <string name="channel_alpha_toast">Switched to Alpha channel</string>
 
