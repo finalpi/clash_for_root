@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -71,6 +72,7 @@ import com.finalpi.clashformagisk.R
 import com.finalpi.clashformagisk.ui.MainUiState
 import com.finalpi.clashformagisk.ui.components.AppMotion
 import com.finalpi.clashformagisk.ui.components.PredictiveBackContainer
+import com.finalpi.clashformagisk.ui.components.ScrollAwareTopBarDivider
 import com.finalpi.clashformagisk.ui.components.TonalCard
 import com.finalpi.clashformagisk.ui.components.rememberShimmerBrush
 import com.finalpi.clashformagisk.ui.components.specularCardBorder
@@ -169,60 +171,65 @@ fun WifiRulesScreen(
         if (listMode == "blacklist") R.string.wifi_policy_exclude else R.string.wifi_policy_only
     )
 
+    val listState = rememberLazyListState()
+
     PredictiveBackContainer(onBack = onBack) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = stringResource(R.string.wifi_rules_title),
-                            style = MaterialTheme.typography.titleLarge
-                        )
-                        Text(
-                            text = stringResource(R.string.app_filter_subtitle, selectedSsids.size, modeShort),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.action_back)
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = onRefreshWifi,
-                        enabled = !state.wifiInfoLoading
-                    ) {
-                        if (state.wifiInfoLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp
+            Column {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text(
+                                text = stringResource(R.string.wifi_rules_title),
+                                style = MaterialTheme.typography.titleLarge
                             )
-                        } else {
-                            Icon(
-                                Icons.Rounded.Refresh,
-                                contentDescription = stringResource(R.string.action_refresh)
+                            Text(
+                                text = stringResource(R.string.app_filter_subtitle, selectedSsids.size, modeShort),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                    }
-                    IconButton(onClick = { showAddDialog = true }) {
-                        Icon(
-                            Icons.Rounded.Add,
-                            contentDescription = stringResource(R.string.wifi_manual_add_title)
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = stringResource(R.string.action_back)
+                            )
+                        }
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = onRefreshWifi,
+                            enabled = !state.wifiInfoLoading
+                        ) {
+                            if (state.wifiInfoLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(
+                                    Icons.Rounded.Refresh,
+                                    contentDescription = stringResource(R.string.action_refresh)
+                                )
+                            }
+                        }
+                        IconButton(onClick = { showAddDialog = true }) {
+                            Icon(
+                                Icons.Rounded.Add,
+                                contentDescription = stringResource(R.string.wifi_manual_add_title)
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background
+                    )
                 )
-            )
+                ScrollAwareTopBarDivider(visible = listState.canScrollBackward)
+            }
         }
     ) { innerPadding ->
         Box(
@@ -231,6 +238,7 @@ fun WifiRulesScreen(
                 .padding(innerPadding)
         ) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = 16.dp,

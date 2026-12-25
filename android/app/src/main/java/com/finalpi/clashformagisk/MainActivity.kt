@@ -440,6 +440,7 @@ private fun ClashForMagiskApp(viewModel: MainViewModel) {
                                         MainTab.SETTINGS -> SettingsScreen(
                                             state = state,
                                             themePrefs = themePrefs,
+                                            overrideStateFlow = viewModel.overrideState,
                                             listState = settingsListState,
                                             bottomContentPadding = floatingDockClearance,
                                             onSaveSettings = viewModel::saveSettings,

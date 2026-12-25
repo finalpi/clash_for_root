@@ -111,10 +111,13 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -129,9 +132,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -152,6 +157,7 @@ import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -337,10 +343,16 @@ fun PredictiveBackContainer(
     }
 }
 
+private val NumericRollEasing: Easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+
 /**
- * Precision Per-Digit Rolling Odometer Text (inspired by Apple Fitness & Stash iOS):
- * Only individual changing digits roll vertically with spring physics; unchanged digits and
- * punctuation stay completely rock-solid with tabular numerals (`tnum`).
+ * Apple iOS `numericText()`-grade Rolling Odometer Text:
+ * - Uses `PlatformTextStyle(includeFontPadding = false)` + `LineHeightStyle.Trim.Both` + phantom
+ *   `FirstBaseline` anchor boxes so digits and suffixes (`MB/s`, `KB/s`, `连接`) lock onto the
+ *   EXACT same optical baseline pixel-for-pixel across mixed Latin/CJK fonts and sizes.
+ * - Evaluates whole numeric delta (so `9.8 -> 10.2` rolls coherently upward instead of backwards).
+ * - Smooth critically-damped exponential deceleration (zero spring bounce jitter) with gentle
+ *   optical scale (`0.84f <-> 1.0f`) and soft top/bottom feathered edge fade (`Offscreen` `DstIn`).
  */
 @Composable
 fun RollingNumberText(
@@ -350,62 +362,175 @@ fun RollingNumberText(
     modifier: Modifier = Modifier,
     suffix: String = "",
     suffixStyle: TextStyle = style,
-    suffixColor: Color = color
+    suffixColor: Color = color,
+    numericValueHint: Double? = null
 ) {
-    val tnumStyle = remember(style) { style.copy(fontFeatureSettings = "tnum") }
+    val cleanNumStyle = remember(style) {
+        style.copy(
+            fontFeatureSettings = "tnum",
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+            lineHeightStyle = LineHeightStyle(
+                alignment = LineHeightStyle.Alignment.Center,
+                trim = LineHeightStyle.Trim.Both
+            )
+        )
+    }
+    val cleanSufStyle = remember(suffixStyle) {
+        suffixStyle.copy(
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+            lineHeightStyle = LineHeightStyle(
+                alignment = LineHeightStyle.Alignment.Center,
+                trim = LineHeightStyle.Trim.Both
+            )
+        )
+    }
+
+    val currentNumeric = remember(text, numericValueHint) {
+        numericValueHint ?: text.filter { it.isDigit() || it == '.' }.toDoubleOrNull()
+    }
+    var prevNumeric by remember { mutableStateOf(currentNumeric) }
+    val rollingUp = remember(currentNumeric, text) {
+        val cur = currentNumeric
+        val prev = prevNumeric
+        if (cur != null && prev != null) cur >= prev else true
+    }
+    LaunchedEffect(currentNumeric) {
+        prevNumeric = currentNumeric
+    }
+
+    val featherMask = remember {
+        Brush.verticalGradient(
+            0.00f to Color.Transparent,
+            0.14f to Color.Black,
+            0.86f to Color.Black,
+            1.00f to Color.Transparent
+        )
+    }
+
     Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.Bottom
+        modifier = modifier.animateContentSize(
+            animationSpec = tween(durationMillis = 260, easing = NumericRollEasing)
+        ),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        // Key each slot from the right edge so numeric length changes (e.g. 9.8 -> 10.2) stay anchored cleanly
         val len = text.length
         for (i in 0 until len) {
             val ch = text[i]
             val slotFromEnd = len - 1 - i
             if (ch.isDigit()) {
                 androidx.compose.runtime.key("digit_$slotFromEnd") {
-                    AnimatedContent(
-                        targetState = ch,
-                        transitionSpec = {
-                            val up = targetState >= initialState
-                            (slideInVertically(AppMotion.fastSpatial()) { if (up) it else -it } +
-                                fadeIn(AppMotion.effects(140))) togetherWith
-                                (slideOutVertically(AppMotion.fastSpatial()) { if (up) -it else it } +
-                                    fadeOut(AppMotion.effects(100))) using
-                                SizeTransform(clip = true)
-                        },
-                        label = "odometerDigit"
-                    ) { digit ->
+                    Box(
+                        modifier = Modifier.alignByBaseline(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        // Phantom anchor exposes exact FirstBaseline & locks tabular numeral width
                         Text(
-                            text = digit.toString(),
-                            style = tnumStyle,
-                            color = color,
+                            text = "8",
+                            style = cleanNumStyle,
+                            color = Color.Transparent,
                             maxLines = 1,
                             softWrap = false
                         )
+                        Box(
+                            modifier = Modifier
+                                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                                .drawWithContent {
+                                    drawContent()
+                                    drawRect(brush = featherMask, blendMode = BlendMode.DstIn)
+                                }
+                                .padding(vertical = 2.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AnimatedContent(
+                                targetState = ch,
+                                transitionSpec = {
+                                    val dir = if (rollingUp) 1 else -1
+                                    (slideInVertically(
+                                        animationSpec = tween(360, easing = NumericRollEasing)
+                                    ) { (it * 0.64f * dir).roundToInt() } +
+                                        fadeIn(tween(260, easing = NumericRollEasing)) +
+                                        scaleIn(tween(360, easing = NumericRollEasing), initialScale = 0.84f)) togetherWith
+                                        (slideOutVertically(
+                                            animationSpec = tween(300, easing = FastOutSlowInEasing)
+                                        ) { (-it * 0.64f * dir).roundToInt() } +
+                                            fadeOut(tween(180, easing = FastOutLinearInEasing)) +
+                                            scaleOut(tween(280, easing = FastOutSlowInEasing), targetScale = 0.84f)) using
+                                        SizeTransform(clip = false)
+                                },
+                                label = "appleNumericDigit"
+                            ) { digit ->
+                                Text(
+                                    text = digit.toString(),
+                                    style = cleanNumStyle,
+                                    color = color,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
                     }
                 }
             } else {
                 Text(
                     text = ch.toString(),
-                    style = tnumStyle,
+                    style = cleanNumStyle,
                     color = color,
                     maxLines = 1,
-                    softWrap = false
+                    softWrap = false,
+                    modifier = Modifier.alignByBaseline()
                 )
             }
         }
         if (suffix.isNotEmpty()) {
-            Text(
-                text = suffix,
-                style = suffixStyle,
-                color = suffixColor,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.padding(bottom = 1.dp)
-            )
+            Box(
+                modifier = Modifier.alignByBaseline(),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Text(
+                    text = suffix,
+                    style = cleanSufStyle,
+                    color = Color.Transparent,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                AnimatedContent(
+                    targetState = suffix,
+                    transitionSpec = {
+                        fadeIn(tween(220, easing = NumericRollEasing)) togetherWith
+                            fadeOut(tween(140, easing = FastOutLinearInEasing))
+                    },
+                    label = "appleNumericSuffix"
+                ) { unit ->
+                    Text(
+                        text = unit,
+                        style = cleanSufStyle,
+                        color = suffixColor,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
         }
     }
+}
+
+/**
+ * Scroll-reactive top app bar separator: invisible while at scroll=0, fades in gracefully
+ * as soon as list content scrolls beneath the header.
+ */
+@Composable
+fun ScrollAwareTopBarDivider(visible: Boolean) {
+    val alpha by animateFloatAsState(
+        targetValue = if (visible) 0.72f else 0f,
+        animationSpec = AppMotion.effects(200),
+        label = "topBarDividerAlpha"
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(0.75.dp)
+            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = alpha))
+    )
 }
 
 val AppSheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
@@ -1212,7 +1337,14 @@ fun <T> SlidingPillTabs(
 ) {
     if (options.isEmpty()) return
     val haptics = LocalHapticFeedback.current
-    val selectedIndex = options.indexOfFirst { it.key == selected }.coerceAtLeast(0)
+    val rawSelectedIndex = options.indexOfFirst { it.key == selected }
+    val hasSelection = rawSelectedIndex >= 0
+    val selectedIndex = rawSelectedIndex.coerceAtLeast(0)
+    val indicatorAlpha by animateFloatAsState(
+        targetValue = if (hasSelection) 1f else 0f,
+        animationSpec = AppMotion.effects(180),
+        label = "slidingTabAlpha"
+    )
     val pad = 3.5.dp
     val pillRadius = (cornerRadius - pad).coerceAtLeast(8.dp)
 
@@ -1258,7 +1390,8 @@ fun <T> SlidingPillTabs(
                 modifier = Modifier
                     .offset(x = indicatorOffset)
                     .width(slotWidth)
-                    .fillMaxHeight(),
+                    .fillMaxHeight()
+                    .graphicsLayer { alpha = indicatorAlpha },
                 shape = RoundedCornerShape(pillRadius),
                 color = indicatorColor,
                 border = indicatorBorder,

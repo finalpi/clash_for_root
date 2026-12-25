@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -59,9 +60,10 @@ import com.finalpi.clashformagisk.data.AppFilterConfig
 import com.finalpi.clashformagisk.data.InstalledAppItem
 import com.finalpi.clashformagisk.ui.MainUiState
 import com.finalpi.clashformagisk.ui.components.AppMotion
-import com.finalpi.clashformagisk.ui.components.ConnectedButtonGroup
 import com.finalpi.clashformagisk.ui.components.ConnectedOption
 import com.finalpi.clashformagisk.ui.components.PredictiveBackContainer
+import com.finalpi.clashformagisk.ui.components.ScrollAwareTopBarDivider
+import com.finalpi.clashformagisk.ui.components.SlidingPillTabs
 import com.finalpi.clashformagisk.ui.components.tactileClickable
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -101,28 +103,33 @@ fun AppFilterScreen(
         if (mode == "blacklist") R.string.app_filter_blacklist_short else R.string.app_filter_whitelist_short
     )
 
+    val listState = rememberLazyListState()
+
     PredictiveBackContainer(onBack = onBack) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(stringResource(R.string.tool_app_filter), style = MaterialTheme.typography.titleLarge)
-                        Text(
-                            stringResource(R.string.app_filter_subtitle, selected.size, modeShort),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.action_back))
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
-            )
+            Column {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text(stringResource(R.string.tool_app_filter), style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                stringResource(R.string.app_filter_subtitle, selected.size, modeShort),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+                )
+                ScrollAwareTopBarDivider(visible = listState.canScrollBackward)
+            }
         },
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
@@ -162,17 +169,15 @@ fun AppFilterScreen(
                 .padding(innerPadding)
                 .padding(horizontal = 16.dp)
         ) {
-            ConnectedButtonGroup(
+            SlidingPillTabs(
                 options = listOf(
                     ConnectedOption("blacklist", stringResource(R.string.app_filter_blacklist)),
                     ConnectedOption("whitelist", stringResource(R.string.app_filter_whitelist))
                 ),
                 selected = mode,
                 onSelect = { mode = it },
-                outerRadius = 15.dp,
-                innerRadius = 5.dp,
-                itemHeight = 40.dp,
-                unselectedContainer = MaterialTheme.colorScheme.surfaceContainerLow
+                height = 41.dp,
+                cornerRadius = 15.dp
             )
 
             Spacer(Modifier.height(10.dp))
@@ -278,6 +283,7 @@ fun AppFilterScreen(
                 }
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)

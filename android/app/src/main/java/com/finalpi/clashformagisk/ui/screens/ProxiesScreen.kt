@@ -22,6 +22,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -137,6 +138,7 @@ import com.finalpi.clashformagisk.ui.components.GroupBadgeIcon
 import com.finalpi.clashformagisk.ui.components.LatencyHealthBar
 import com.finalpi.clashformagisk.ui.components.LatencyPill
 import com.finalpi.clashformagisk.ui.components.SheetToastPortal
+import com.finalpi.clashformagisk.ui.components.SlidingPillTabs
 import com.finalpi.clashformagisk.ui.components.TonalCard
 import com.finalpi.clashformagisk.ui.components.formatProtocolShort
 import com.finalpi.clashformagisk.ui.components.rememberShimmerBrush
@@ -418,9 +420,9 @@ fun ProxiesScreen(
             }
         }
 
-        // Sleek M3 Expressive Connected Outbound Mode Selector
+        // Unified Frosted Sliding Capsule Outbound Mode Selector
         Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-            ConnectedButtonGroup(
+            SlidingPillTabs(
                 options = listOf(
                     ConnectedOption("rule", stringResource(R.string.mode_rule), Icons.AutoMirrored.Rounded.AltRoute),
                     ConnectedOption("global", stringResource(R.string.mode_global), Icons.Rounded.Public),
@@ -429,11 +431,44 @@ fun ProxiesScreen(
                 selected = proxyState.overview.outboundMode.lowercase(),
                 onSelect = onSwitchMode,
                 enabled = running && serviceTransition == null,
-                outerRadius = 16.dp,
-                innerRadius = 5.dp,
-                itemHeight = 40.dp,
-                unselectedContainer = MaterialTheme.colorScheme.surfaceContainerLow
+                height = 41.dp,
+                cornerRadius = 15.dp,
+                frostedIndicator = true
             )
+        }
+
+        // Calm notice when Direct mode is active
+        AnimatedVisibility(
+            visible = running && proxyState.overview.outboundMode.equals("direct", ignoreCase = true),
+            enter = expandVertically(AppMotion.defaultSpatial()) + fadeIn(AppMotion.effects()),
+            exit = shrinkVertically(AppMotion.defaultSpatial()) + fadeOut(AppMotion.effects(140))
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.30f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.NearMe,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.proxies_direct_mode_notice),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+            }
         }
 
         // Smooth Shared-Axis Z transitions across Stopped/Starting -> Shimmer -> Live Proxies
@@ -652,18 +687,22 @@ private fun FeaturedRoutingHeroCard(
     val leafDelay = remember(leafNode, overview.nodes) { overview.nodes[leafNode]?.delayMs }
     val (_, cleanTitle) = remember(primaryGroup.name) { splitLeadingEmoji(primaryGroup.name) }
 
+    val heroGradTop = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.62f)
+    val heroGradBottom = MaterialTheme.colorScheme.surfaceContainerLow
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(26.dp))
             .tactileClickable(pressedScale = 0.985f) { onOpenGroup(primaryGroup.name) },
         shape = RoundedCornerShape(26.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.52f),
+        color = Color.Transparent,
         border = specularCardBorder(accent = MaterialTheme.colorScheme.primary)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(heroGradTop, heroGradBottom)))
                 .padding(horizontal = 16.dp, vertical = 15.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -877,14 +916,20 @@ private fun StrategyGroupTile(
                 }
                 Spacer(Modifier.height(2.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = activeDisplay,
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    AnimatedContent(
+                        targetState = activeDisplay,
+                        transitionSpec = { AppMotion.sharedAxisY(forward = true, durationMillis = 200) },
+                        label = "tileActiveNode",
                         modifier = Modifier.weight(1f)
-                    )
+                    ) { nodeLabel ->
+                        Text(
+                            text = nodeLabel,
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     Spacer(Modifier.width(4.dp))
                     Text(
                         text = "${group.all.size}",
@@ -1431,9 +1476,20 @@ private fun ProxyNodeListRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 13.dp, vertical = 12.dp),
+                .height(IntrinsicSize.Min)
+                .padding(start = if (selected) 5.dp else 13.dp, end = 13.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .padding(end = 8.dp)
+                        .width(3.dp)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(MaterialTheme.colorScheme.primary)
+                )
+            }
             // Leading visual anchor: Emoji flag or clean protocol badge
             Box(
                 modifier = Modifier
@@ -1496,6 +1552,12 @@ private fun ProxyNodeListRow(
             } else {
                 MaterialTheme.colorScheme.surfaceContainerHigh
             }
+            val rowLatKey = when {
+                testing -> "__testing__"
+                node.delayMs == null -> "__idle__"
+                node.delayMs < 0 -> "__timeout__"
+                else -> "${node.delayMs} ms"
+            }
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
@@ -1504,33 +1566,42 @@ private fun ProxyNodeListRow(
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
-                when {
-                    testing -> CircularProgressIndicator(
-                        modifier = Modifier.size(13.dp),
-                        strokeWidth = 1.9.dp,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    node.delayMs == null -> Icon(
-                        imageVector = Icons.Rounded.Bolt,
-                        contentDescription = stringResource(R.string.action_test),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    node.delayMs < 0 -> Text(
-                        text = stringResource(R.string.latency_timeout),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.error,
-                        maxLines = 1
-                    )
-                    else -> Text(
-                        text = "${node.delayMs} ms",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        color = latencyTint,
-                        maxLines = 1
-                    )
+                AnimatedContent(
+                    targetState = rowLatKey,
+                    transitionSpec = {
+                        (fadeIn(AppMotion.effects(160)) + scaleIn(AppMotion.fastSpatial(), 0.85f)) togetherWith
+                            (fadeOut(AppMotion.effects(110)) + scaleOut(AppMotion.fastSpatial(), 0.85f))
+                    },
+                    label = "nodeRowLatAnim"
+                ) { key ->
+                    when (key) {
+                        "__testing__" -> CircularProgressIndicator(
+                            modifier = Modifier.size(13.dp),
+                            strokeWidth = 1.9.dp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        "__idle__" -> Icon(
+                            imageVector = Icons.Rounded.Bolt,
+                            contentDescription = stringResource(R.string.action_test),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        "__timeout__" -> Text(
+                            text = stringResource(R.string.latency_timeout),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.error,
+                            maxLines = 1
+                        )
+                        else -> Text(
+                            text = key,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = latencyTint,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
 

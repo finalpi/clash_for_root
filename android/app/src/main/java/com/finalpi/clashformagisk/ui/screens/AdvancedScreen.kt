@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -97,6 +98,7 @@ import com.finalpi.clashformagisk.ui.components.CardHeader
 import com.finalpi.clashformagisk.ui.components.ConnectedButtonGroup
 import com.finalpi.clashformagisk.ui.components.ConnectedOption
 import com.finalpi.clashformagisk.ui.components.PredictiveBackContainer
+import com.finalpi.clashformagisk.ui.components.ScrollAwareTopBarDivider
 import com.finalpi.clashformagisk.ui.components.SheetToastPortal
 import com.finalpi.clashformagisk.ui.components.TonalCard
 import com.finalpi.clashformagisk.ui.components.specularCardBorder
@@ -180,29 +182,34 @@ fun AdvancedScreen(
         )
     }
 
+    val listState = rememberLazyListState()
+
     PredictiveBackContainer(onBack = onBack) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.title_advanced),
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.action_back)
+            Column {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(R.string.title_advanced),
+                            style = MaterialTheme.typography.titleLarge
                         )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = stringResource(R.string.action_back)
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background
+                    )
                 )
-            )
+                ScrollAwareTopBarDivider(visible = listState.canScrollBackward)
+            }
         }
     ) { innerPadding ->
         Box(
@@ -211,6 +218,7 @@ fun AdvancedScreen(
                 .padding(innerPadding)
         ) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = 16.dp,

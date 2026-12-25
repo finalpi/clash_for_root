@@ -86,6 +86,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -93,6 +94,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.finalpi.clashformagisk.R
 import com.finalpi.clashformagisk.data.TrafficState
@@ -172,11 +174,35 @@ fun OverviewScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.app_name),
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val brandSub = buildList {
+                                val ver = state.kernelInfo.current
+                                    .takeIf { it.isNotBlank() && it != "not-installed" }
+                                if (ver != null) add("Mihomo $ver")
+                                if (state.status.mode.isNotBlank()) add(state.status.mode.uppercase())
+                            }.joinToString(" · ")
+                            if (brandSub.isNotEmpty()) {
+                                Spacer(Modifier.height(1.dp))
+                                Text(
+                                    text = brandSub,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFeatureSettings = "tnum",
+                                        letterSpacing = 0.4.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(10.dp))
                         Surface(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(16.dp))
@@ -250,40 +276,59 @@ fun OverviewScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    // Status Pill Tag
+                                    // Status Pill Tag + Compact Mode Chip
                                     val statusTextRes = when (state.serviceTransition) {
                                         "start" -> R.string.status_starting
                                         "stop" -> R.string.status_stopping
                                         "restart" -> R.string.status_restarting
                                         else -> if (running) R.string.status_running else R.string.status_stopped
                                     }
-                                    Surface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                            verticalAlignment = Alignment.CenterVertically
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.82f)
                                         ) {
-                                            StatusPulseDot(running = running, transitioning = transitioning)
-                                            Spacer(Modifier.width(5.dp))
-                                            AnimatedContent(
-                                                targetState = statusTextRes,
-                                                transitionSpec = { AppMotion.sharedAxisY(forward = true, durationMillis = 240) },
-                                                label = "heroStatusChip"
-                                            ) { resId ->
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                StatusPulseDot(running = running, transitioning = transitioning)
+                                                Spacer(Modifier.width(5.dp))
+                                                AnimatedContent(
+                                                    targetState = statusTextRes,
+                                                    transitionSpec = { AppMotion.sharedAxisY(forward = true, durationMillis = 240) },
+                                                    label = "heroStatusChip"
+                                                ) { resId ->
+                                                    Text(
+                                                        text = stringResource(resId),
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        if (running && state.status.pid.isNotBlank()) {
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.58f)
+                                            ) {
                                                 Text(
-                                                    text = stringResource(resId),
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = MaterialTheme.colorScheme.onSurface
+                                                    text = "PID ${state.status.pid}",
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1
                                                 )
                                             }
                                         }
                                     }
 
-                                    Spacer(Modifier.height(12.dp))
+                                    Spacer(Modifier.height(14.dp))
 
-                                    // Bold Primary Readout (Uptime when running, clear action cue when stopped)
+                                    // Bold Primary Readout (Apple-grade feathered Rolling Odometer Uptime when running)
                                     val needsSetup = state.rootChecked && (
                                         !state.hasRoot ||
                                             (state.statusLoaded && (!state.status.mihomoInstalled || !state.status.hasValidConfig))
@@ -297,7 +342,11 @@ fun OverviewScreen(
                                         if (isUptime) {
                                             RollingNumberText(
                                                 text = state.status.uptime,
-                                                style = MaterialTheme.typography.displaySmall,
+                                                style = MaterialTheme.typography.displaySmall.copy(
+                                                    fontSize = 35.sp,
+                                                    lineHeight = 40.sp,
+                                                    letterSpacing = (-1.0).sp
+                                                ),
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                         } else {
@@ -316,34 +365,17 @@ fun OverviewScreen(
                                             )
                                         }
                                     }
-
-                                    Spacer(Modifier.height(6.dp))
-
-                                    val metaParts = buildList {
-                                        add(state.status.mode.uppercase())
-                                        if (running && state.status.pid.isNotBlank()) add("PID ${state.status.pid}")
-                                        if (state.kernelInfo.current.isNotBlank() && state.kernelInfo.current != "not-installed") {
-                                            add(state.kernelInfo.current)
-                                        }
-                                    }
-                                    Text(
-                                        text = metaParts.joinToString(" · "),
-                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
                                 }
 
                                 Spacer(Modifier.width(12.dp))
 
-                                // FlClash-inspired 9-lobed Scalloped Cookie Bloom Power Button
+                                // Dual-Color Aurora 9-Lobed Scalloped Cookie Bloom Power Button
                                 BloomPowerButton(
                                     running = running,
                                     transitioning = transitioning,
                                     enabled = !state.busy && state.hasRoot,
                                     onClick = { if (running) onStop() else onStart() },
-                                    size = 82.dp
+                                    size = 86.dp
                                 )
                             }
 
@@ -359,8 +391,8 @@ fun OverviewScreen(
                                 selected = proxyState.overview.outboundMode.lowercase(),
                                 onSelect = onSwitchOutboundMode,
                                 enabled = running && !transitioning,
-                                height = 54.dp,
-                                cornerRadius = 18.dp,
+                                height = 50.dp,
+                                cornerRadius = 17.dp,
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
                                 frostedIndicator = true,
                                 stackedIcon = true
@@ -394,11 +426,11 @@ fun OverviewScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Left Bento: Active Proxy Node
+                    // Left Bento: Active Proxy Node (clean Stash/iOS widget proportions)
                     Surface(
                         modifier = Modifier
-                            .weight(1.22f)
-                            .height(122.dp)
+                            .weight(1.18f)
+                            .height(126.dp)
                             .clip(RoundedCornerShape(26.dp))
                             .tactileClickable(pressedScale = 0.975f, onClick = onOpenProxies),
                         shape = RoundedCornerShape(26.dp),
@@ -443,7 +475,7 @@ fun OverviewScreen(
                                             )
                                         }
                                     }
-                                    Spacer(Modifier.width(8.dp))
+                                    Spacer(Modifier.width(7.dp))
                                     Text(
                                         text = cleanGroupTitle.ifBlank { stringResource(R.string.overview_active_node) },
                                         style = MaterialTheme.typography.labelMedium,
@@ -452,15 +484,14 @@ fun OverviewScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                Icon(
-                                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(17.dp)
+                                Spacer(Modifier.width(4.dp))
+                                LatencyPill(
+                                    delayMs = activeNodeDelay,
+                                    timedOut = activeNodeDelay == -1
                                 )
                             }
 
-                            Column {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 val nodeDisplayText = if (running && resolvedLeaf.isNotBlank()) resolvedLeaf
                                 else stringResource(if (running) R.string.overview_tap_select_node else R.string.status_stopped)
                                 AnimatedContent(
@@ -472,42 +503,41 @@ fun OverviewScreen(
                                         text = display,
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                         color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                Spacer(Modifier.height(6.dp))
                                 Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    LatencyPill(
-                                        delayMs = activeNodeDelay,
-                                        timedOut = activeNodeDelay == -1
+                                    Text(
+                                        text = if (running && groupCount > 0) {
+                                            stringResource(R.string.overview_group_count, groupCount)
+                                        } else {
+                                            stringResource(R.string.overview_active_node)
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                        maxLines = 1
                                     )
-                                    if (running && groupCount > 0) {
-                                        Surface(
-                                            shape = RoundedCornerShape(999.dp),
-                                            color = MaterialTheme.colorScheme.surfaceContainerHigh
-                                        ) {
-                                            Text(
-                                                text = stringResource(R.string.overview_group_count, groupCount),
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.5.dp),
-                                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
+                                    Icon(
+                                        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                 }
                             }
                         }
                     }
 
-                    // Right Bento: Stacked Concentric Action Pills (with live inline spinner on Update Sub & Restart!)
+                    // Right Bento: Stacked Concentric Action Pills (with micro-subtitles & inline spinners)
                     Column(
                         modifier = Modifier
-                            .weight(0.84f)
-                            .height(122.dp),
+                            .weight(0.86f)
+                            .height(126.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         UpdateSubQuickPill(
@@ -520,6 +550,7 @@ fun OverviewScreen(
                         QuickBentoPill(
                             icon = Icons.Rounded.RestartAlt,
                             label = stringResource(if (restarting) R.string.status_restarting else R.string.action_restart),
+                            subtitle = stringResource(R.string.action_restart_sub),
                             tint = MaterialTheme.colorScheme.secondary,
                             enabled = !state.busy && state.hasRoot,
                             loading = restarting,
@@ -1205,7 +1236,8 @@ private fun LiveTrafficCard(
                                 MaterialTheme.colorScheme.primary
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
-                            }
+                            },
+                            numericValueHint = traffic.activeConnections.toDouble()
                         )
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
@@ -1268,19 +1300,19 @@ private fun SpeedWaveTile(
 
     Surface(
         modifier = modifier
-            .height(118.dp)
-            .clip(RoundedCornerShape(18.dp)),
-        shape = RoundedCornerShape(18.dp),
+            .height(126.dp)
+            .clip(RoundedCornerShape(20.dp)),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = if (activeFlowBorder.alpha > 0.01f) BorderStroke(0.8.dp, activeFlowBorder) else null
+        border = if (activeFlowBorder.alpha > 0.01f) BorderStroke(0.85.dp, activeFlowBorder) else null
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Top Header + Live Rolling Speed: clean unobstructed upper stage (zero waveform collision!)
+            // Upper Telemetry Header + Baseline-Locked Apple Rolling Readout
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 13.dp, end = 12.dp, top = 11.dp, bottom = 2.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                    .padding(start = 13.dp, end = 12.dp, top = 11.dp, bottom = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1297,25 +1329,38 @@ private fun SpeedWaveTile(
                         Spacer(Modifier.width(4.dp))
                         Text(
                             text = label,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                platformStyle = PlatformTextStyle(includeFontPadding = false)
+                            ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1
                         )
                     }
                     Text(
                         text = totalStr,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFeatureSettings = "tnum",
+                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
                         maxLines = 1
                     )
                 }
                 RollingNumberText(
                     text = valueStr,
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.4).sp
+                    ),
                     color = MaterialTheme.colorScheme.onSurface,
                     suffix = " $unitStr",
-                    suffixStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                    suffixColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    suffixStyle = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    suffixColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    numericValueHint = bytesPerSec.toDouble()
                 )
             }
 
@@ -1343,6 +1388,7 @@ private fun UpdateSubQuickPill(
     QuickBentoPill(
         icon = Icons.Rounded.CloudDownload,
         label = stringResource(R.string.action_update_sub),
+        subtitle = stringResource(R.string.action_update_sub_sub),
         tint = MaterialTheme.colorScheme.tertiary,
         enabled = enabled && !updating,
         loading = updating,
@@ -1355,6 +1401,7 @@ private fun UpdateSubQuickPill(
 private fun QuickBentoPill(
     icon: ImageVector,
     label: String,
+    subtitle: String = "",
     tint: Color,
     enabled: Boolean,
     loading: Boolean,
@@ -1374,13 +1421,13 @@ private fun QuickBentoPill(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 13.dp),
+                .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(11.dp))
                     .background(tint.copy(alpha = 0.15f)),
                 contentAlignment = Alignment.Center
             ) {
@@ -1399,18 +1446,29 @@ private fun QuickBentoPill(
                             color = tint
                         )
                     } else {
-                        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+                        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(17.dp))
                     }
                 }
             }
             Spacer(Modifier.width(9.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
     }
 }

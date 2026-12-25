@@ -600,15 +600,24 @@ private fun RequestsTelemetryRibbon(
                 StatusPulseDot(running = !paused, transitioning = paused)
                 Spacer(Modifier.width(7.dp))
                 Column {
-                    Text(
-                        text = if (paused) {
-                            stringResource(R.string.req_paused_badge)
-                        } else {
-                            stringResource(R.string.traffic_connections, activeCount)
-                        },
-                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                        color = if (paused) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface
-                    )
+                    if (paused) {
+                        Text(
+                            text = stringResource(R.string.req_paused_badge),
+                            style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.tertiary
+                        )
+                    } else {
+                        val connFull = stringResource(R.string.traffic_connections, activeCount)
+                        RollingNumberText(
+                            text = activeCount.toString(),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            suffix = connFull.removePrefix(activeCount.toString()),
+                            suffixStyle = MaterialTheme.typography.titleSmall,
+                            suffixColor = MaterialTheme.colorScheme.onSurface,
+                            numericValueHint = activeCount.toDouble()
+                        )
+                    }
                     AnimatedContent(
                         targetState = sortTag,
                         transitionSpec = { AppMotion.sharedAxisY(forward = true, durationMillis = 190) },
@@ -644,7 +653,8 @@ private fun RequestsTelemetryRibbon(
                             color = MaterialTheme.colorScheme.onSurface,
                             suffix = " $downUnit",
                             suffixStyle = MaterialTheme.typography.labelSmall,
-                            suffixColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            suffixColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            numericValueHint = traffic.downBytesPerSec.toDouble()
                         )
                     }
                     Text(
@@ -668,7 +678,8 @@ private fun RequestsTelemetryRibbon(
                             color = MaterialTheme.colorScheme.onSurface,
                             suffix = " $upUnit",
                             suffixStyle = MaterialTheme.typography.labelSmall,
-                            suffixColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            suffixColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            numericValueHint = traffic.upBytesPerSec.toDouble()
                         )
                     }
                     Text(
@@ -689,24 +700,35 @@ private fun RouteFilterChip(
     dotColor: Color?,
     onClick: () -> Unit
 ) {
+    val activeBg = when (dotColor) {
+        null -> MaterialTheme.colorScheme.primaryContainer
+        else -> dotColor.copy(alpha = 0.20f)
+    }
+    val activeFg = dotColor ?: MaterialTheme.colorScheme.onPrimaryContainer
     val bg by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        targetValue = if (selected) activeBg else MaterialTheme.colorScheme.surfaceContainerLow,
         animationSpec = AppMotion.effects(180),
         label = "routeChipBg"
     )
     val fg by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        targetValue = if (selected) activeFg else MaterialTheme.colorScheme.onSurfaceVariant,
         animationSpec = AppMotion.effects(180),
         label = "routeChipFg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) activeFg.copy(alpha = 0.42f) else Color.Transparent,
+        animationSpec = AppMotion.effects(180),
+        label = "routeChipBorder"
     )
 
     Surface(
         modifier = Modifier
-            .height(32.dp)
+            .height(33.dp)
             .clip(RoundedCornerShape(999.dp))
             .tactileClickable(pressedScale = 0.95f, onClick = onClick),
         shape = RoundedCornerShape(999.dp),
-        color = bg
+        color = bg,
+        border = if (borderColor.alpha > 0.01f) BorderStroke(0.9.dp, borderColor) else specularCardBorder()
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 11.dp),

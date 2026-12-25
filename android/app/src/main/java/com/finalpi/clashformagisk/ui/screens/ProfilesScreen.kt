@@ -386,7 +386,8 @@ fun ProfilesScreen(
                                         onRefreshAllProfiles()
                                     },
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceContainerLow
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = specularCardBorder()
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
@@ -511,8 +512,13 @@ fun ProfilesScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(Modifier.height(2.dp))
+                            val wifiTag = if (s.autoUpdateWifiOnly) {
+                                stringResource(R.string.pref_auto_update_wifi_suffix)
+                            } else {
+                                ""
+                            }
                             Text(
-                                text = stringResource(R.string.pref_auto_update_desc),
+                                text = stringResource(R.string.pref_auto_update_desc_fmt, s.autoUpdateIntervalHours, wifiTag),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -71,6 +72,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -78,20 +80,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.finalpi.clashformagisk.R
 import com.finalpi.clashformagisk.data.AccentPreset
 import com.finalpi.clashformagisk.data.ModuleSettings
 import com.finalpi.clashformagisk.data.ThemeMode
 import com.finalpi.clashformagisk.data.ThemePrefs
 import com.finalpi.clashformagisk.ui.MainUiState
+import com.finalpi.clashformagisk.ui.OverrideUiState
 import com.finalpi.clashformagisk.ui.components.AppMotion
 import com.finalpi.clashformagisk.ui.components.CardHeader
-import com.finalpi.clashformagisk.ui.components.ConnectedButtonGroup
 import com.finalpi.clashformagisk.ui.components.ConnectedOption
+import com.finalpi.clashformagisk.ui.components.SlidingPillTabs
 import com.finalpi.clashformagisk.ui.components.TonalCard
 import com.finalpi.clashformagisk.ui.components.specularCardBorder
 import com.finalpi.clashformagisk.ui.components.tactileClickable
 import com.finalpi.clashformagisk.ui.theme.AppColors
+import kotlinx.coroutines.flow.StateFlow
 
 private enum class WifiBehavior {
     ALWAYS_ON,
@@ -119,6 +124,7 @@ private fun ModuleSettings.withWifiBehavior(behavior: WifiBehavior): ModuleSetti
 fun SettingsScreen(
     state: MainUiState,
     themePrefs: ThemePrefs,
+    overrideStateFlow: StateFlow<OverrideUiState>,
     listState: LazyListState = rememberLazyListState(),
     bottomContentPadding: Dp = 28.dp,
     onSaveSettings: (ModuleSettings, Boolean) -> Unit,
@@ -132,6 +138,7 @@ fun SettingsScreen(
     onOpenDashboard: () -> Unit,
     onOpenAdvanced: () -> Unit
 ) {
+    val overrideState by overrideStateFlow.collectAsStateWithLifecycle()
     // Only network core settings (networkMode / ipv6 / dnsHijack) require Mihomo rule reload.
     // Appearance & Wi-Fi automation save immediately with zero restart needed!
     var netModeDraft by remember(state.settings.networkMode) { mutableStateOf(state.settings.networkMode) }
@@ -184,6 +191,8 @@ fun SettingsScreen(
                         icon = Icons.Rounded.Memory,
                         title = stringResource(R.string.tool_kernel),
                         subtitle = state.kernelInfo.current.ifBlank { stringResource(R.string.tool_kernel_desc) },
+                        badgeText = if (state.kernelInfo.updateAvailable) stringResource(R.string.kernel_update_available) else null,
+                        badgeTint = MaterialTheme.colorScheme.tertiary,
                         onClick = onOpenKernelSheet
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
@@ -206,6 +215,8 @@ fun SettingsScreen(
                         iconTint = MaterialTheme.colorScheme.tertiary,
                         title = stringResource(R.string.tool_advanced),
                         subtitle = stringResource(R.string.tool_advanced_desc),
+                        badgeText = if (overrideState.data.config.enabled) stringResource(R.string.settings_override_on_badge) else null,
+                        badgeTint = MaterialTheme.colorScheme.primary,
                         onClick = onOpenAdvanced
                     )
                 }
@@ -220,7 +231,7 @@ fun SettingsScreen(
                         iconTint = MaterialTheme.colorScheme.secondary
                     )
                     Spacer(Modifier.height(12.dp))
-                    ConnectedButtonGroup(
+                    SlidingPillTabs(
                         options = listOf(
                             ConnectedOption(ThemeMode.SYSTEM, stringResource(R.string.theme_system), Icons.Rounded.PhoneAndroid),
                             ConnectedOption(ThemeMode.DARK, stringResource(R.string.theme_dark), Icons.Rounded.DarkMode),
@@ -228,7 +239,9 @@ fun SettingsScreen(
                         ),
                         selected = themePrefs.themeMode,
                         onSelect = onSetThemeMode,
-                        itemHeight = 42.dp
+                        height = 42.dp,
+                        cornerRadius = 15.dp,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                     )
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         Spacer(Modifier.height(8.dp))
@@ -278,6 +291,11 @@ fun SettingsScreen(
                                         animationSpec = AppMotion.effects(180),
                                         label = "accentRing"
                                     )
+                                    val orbScale by animateFloatAsState(
+                                        targetValue = if (selected) 1.12f else 1f,
+                                        animationSpec = AppMotion.expressiveBloom(),
+                                        label = "accentOrbScale"
+                                    )
                                     Surface(
                                         modifier = Modifier
                                             .weight(1f)
@@ -293,6 +311,10 @@ fun SettingsScreen(
                                             Box(
                                                 modifier = Modifier
                                                     .size(22.dp)
+                                                    .graphicsLayer {
+                                                        scaleX = orbScale
+                                                        scaleY = orbScale
+                                                    }
                                                     .clip(CircleShape)
                                                     .background(swatch),
                                                 contentAlignment = Alignment.Center
@@ -350,14 +372,17 @@ fun SettingsScreen(
                         }
                     )
                     Spacer(Modifier.height(10.dp))
-                    ConnectedButtonGroup(
+                    SlidingPillTabs(
                         options = listOf(
                             ConnectedOption("tproxy", stringResource(R.string.net_mode_tproxy_label)),
                             ConnectedOption("tun", stringResource(R.string.net_mode_tun_label))
                         ),
-                        selected = netModeDraft,
+                        selected = if (netModeDraft == "tproxy" || netModeDraft == "tun") netModeDraft else "",
                         onSelect = { netModeDraft = it },
-                        itemHeight = 42.dp
+                        height = 42.dp,
+                        cornerRadius = 15.dp,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        frostedIndicator = netModeDraft != "tproxy" && netModeDraft != "tun"
                     )
 
                     AnimatedVisibility(
@@ -722,7 +747,9 @@ private fun ToolEntryRow(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
-    iconTint: Color = MaterialTheme.colorScheme.primary
+    iconTint: Color = MaterialTheme.colorScheme.primary,
+    badgeText: String? = null,
+    badgeTint: Color = MaterialTheme.colorScheme.primary
 ) {
     Row(
         modifier = Modifier
@@ -757,6 +784,22 @@ private fun ToolEntryRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+        if (!badgeText.isNullOrBlank()) {
+            Spacer(Modifier.width(6.dp))
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = badgeTint.copy(alpha = 0.15f)
+            ) {
+                Text(
+                    text = badgeText,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = badgeTint,
+                    maxLines = 1
+                )
+            }
+            Spacer(Modifier.width(4.dp))
         }
         Icon(
             Icons.AutoMirrored.Rounded.KeyboardArrowRight,

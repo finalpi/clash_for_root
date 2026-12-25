@@ -39,6 +39,7 @@ import com.finalpi.clashformagisk.data.LogSource
 import com.finalpi.clashformagisk.ui.MainUiState
 import com.finalpi.clashformagisk.ui.components.ConnectedOption
 import com.finalpi.clashformagisk.ui.components.PredictiveBackContainer
+import com.finalpi.clashformagisk.ui.components.ScrollAwareTopBarDivider
 import com.finalpi.clashformagisk.ui.components.SlidingPillTabs
 import com.finalpi.clashformagisk.ui.components.specularCardBorder
 import com.finalpi.clashformagisk.ui.theme.AppColors
@@ -69,27 +70,30 @@ fun LogsScreen(
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.title_logs), style = MaterialTheme.typography.titleLarge) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.action_back))
-                    }
-                },
-                actions = {
-                    IconButton(onClick = {
-                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        cm?.setPrimaryClip(ClipData.newPlainText(currentLabel, state.logsText))
-                        onShowMessage(copiedMsg)
-                    }) {
-                        Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.action_copy))
-                    }
-                    IconButton(onClick = onRefresh) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.action_refresh))
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
-            )
+            Column {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.title_logs), style = MaterialTheme.typography.titleLarge) },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText(currentLabel, state.logsText))
+                            onShowMessage(copiedMsg)
+                        }) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.action_copy))
+                        }
+                        IconButton(onClick = onRefresh) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.action_refresh))
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+                )
+                ScrollAwareTopBarDivider(visible = scrollState.value > 0)
+            }
         }
     ) { innerPadding ->
         Column(

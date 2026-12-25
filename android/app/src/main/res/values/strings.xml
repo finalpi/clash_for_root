@@ -71,7 +71,9 @@
     <string name="action_start">Start</string>
     <string name="action_stop">Stop</string>
     <string name="action_restart">Restart</string>
+    <string name="action_restart_sub">Reload core</string>
     <string name="action_update_sub">Update Sub</string>
+    <string name="action_update_sub_sub">Sync active</string>
     <string name="action_dashboard">Panel</string>
 
     <string name="section_proxy_mode">Proxy Mode</string>
@@ -133,6 +135,7 @@
     <string name="proxies_view_board">Group Board</string>
     <string name="proxies_view_tabs">Tabs</string>
     <string name="proxies_view_list">List</string>
+    <string name="proxies_direct_mode_notice">Direct mode active — traffic bypasses proxy nodes</string>
     <string name="proxies_board_all_groups">Policy Groups</string>
     <string name="proxies_board_tap_hint">Tap a group to pick nodes</string>
     <string name="proxies_primary_badge">Primary</string>
@@ -276,6 +279,8 @@
     <string name="section_automation">Auto-Update</string>
     <string name="pref_auto_update_title">Scheduled background update</string>
     <string name="pref_auto_update_desc">Updates active subscription and routing rules every 6 hours, even when idle</string>
+    <string name="pref_auto_update_desc_fmt">Auto-syncs active subscription &amp; rules every %1$dh%2$s</string>
+    <string name="pref_auto_update_wifi_suffix"> · Wi-Fi only</string>
     <string name="pref_update_sub">Subscription updates</string>
     <string name="pref_update_sub_desc">Allow manual and scheduled fetches</string>
     <string name="pref_renew">Overwrite config</string>
@@ -306,6 +311,7 @@
     <string name="tool_logs_desc">Runtime, core and network switch logs</string>
     <string name="tool_advanced">Advanced</string>
     <string name="tool_advanced_desc">Config overrides, QUIC, hotspot proxy, cgroup &amp; diagnostics</string>
+    <string name="settings_override_on_badge">Active</string>
 
     <string name="section_appearance">Appearance</string>
     <string name="theme_system">System</string>

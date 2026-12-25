@@ -71,7 +71,9 @@
     <string name="action_start">启动</string>
     <string name="action_stop">停止</string>
     <string name="action_restart">重启</string>
+    <string name="action_restart_sub">重载核心</string>
     <string name="action_update_sub">更新订阅</string>
+    <string name="action_update_sub_sub">同步当前</string>
     <string name="action_dashboard">面板</string>
 
     <string name="section_proxy_mode">代理模式</string>
@@ -133,6 +135,7 @@
     <string name="proxies_view_board">策略组看板</string>
     <string name="proxies_view_tabs">分组页签</string>
     <string name="proxies_view_list">折叠列表</string>
+    <string name="proxies_direct_mode_notice">当前为直连模式，流量不经过代理节点</string>
     <string name="proxies_board_all_groups">全部策略组</string>
     <string name="proxies_board_tap_hint">点选策略组切换节点</string>
     <string name="proxies_primary_badge">主路由</string>
@@ -276,6 +279,8 @@
     <string name="section_automation">自动更新</string>
     <string name="pref_auto_update_title">后台定时自动更新</string>
     <string name="pref_auto_update_desc">每 6 小时自动更新当前订阅和分流规则库，息屏也可执行</string>
+    <string name="pref_auto_update_desc_fmt">每 %1$d 小时自动同步订阅与分流库%2$s</string>
+    <string name="pref_auto_update_wifi_suffix"> · 仅 Wi-Fi</string>
     <string name="pref_update_sub">订阅更新</string>
     <string name="pref_update_sub_desc">允许手动或定时拉取订阅</string>
     <string name="pref_renew">覆盖配置</string>
@@ -306,6 +311,7 @@
     <string name="tool_logs_desc">查看运行、内核与切网日志</string>
     <string name="tool_advanced">高级功能</string>
     <string name="tool_advanced_desc">配置覆写、QUIC、热点代理、资源限制与诊断</string>
+    <string name="settings_override_on_badge">已生效</string>
 
     <string name="section_appearance">外观</string>
     <string name="theme_system">跟随系统</string>
