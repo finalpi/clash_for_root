@@ -352,6 +352,7 @@ private fun ClashForMagiskApp(viewModel: MainViewModel) {
                                             proxyStateFlow = viewModel.proxyState,
                                             trafficStateFlow = viewModel.trafficState,
                                             profilesStateFlow = viewModel.profilesState,
+                                            unlockStateFlow = viewModel.unlockState,
                                             listState = overviewListState,
                                             bottomContentPadding = floatingDockClearance,
                                             onRefreshAll = viewModel::refreshAll,
@@ -362,6 +363,10 @@ private fun ClashForMagiskApp(viewModel: MainViewModel) {
                                             onUpdateSubscription = ::handleUpdateSubscriptionQuick,
                                             onSwitchOutboundMode = viewModel::switchOutboundMode,
                                             onRefreshLatency = viewModel::refreshLatencies,
+                                            onRefreshSingleLatency = viewModel::refreshSingleLatency,
+                                            onRunUnlockTests = viewModel::runUnlockTests,
+                                            onRunSingleUnlockTest = viewModel::runSingleUnlockTest,
+                                            onSelectUnlockCategory = viewModel::setUnlockCategory,
                                             onOpenProxies = {
                                                 activeTab = MainTab.PROXIES
                                                 if (state.status.running) viewModel.refreshProxies()

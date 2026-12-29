@@ -164,19 +164,22 @@ probe_latency() {
     return 0
   fi
 
-  seconds="$("${curl_bin}" -I -o /dev/null -sS -L --insecure --connect-timeout 4 --max-time 8 -w '%{time_starttransfer}' "${url}" 2>/dev/null)"
+  # Unified-delay 1-RTT probe: req1 warms DNS/TCP/proxy, req2 reuses keep-alive socket for pure RTT
+  raw="$("${curl_bin}" -I -o /dev/null -sS --connect-timeout 4 --max-time 6 \
+    -w '%{http_code} %{time_starttransfer}\n' "${url}" "${url}" 2>/dev/null)"
+  seconds="$(printf '%s\n' "${raw}" | busybox awk '$1 >= 200 && $1 < 500 && $2 ~ /^[0-9.]+$/ {val=$2} END {print val}')"
   case "${seconds}" in
     ''|*[!0-9.]*) printf '%s' "timeout" > "${output_file}" ;;
-    *) busybox awk -v seconds="${seconds}" 'BEGIN {printf "%d", (seconds * 1000) + 0.5}' > "${output_file}" ;;
+    *) busybox awk -v seconds="${seconds}" 'BEGIN {ms=int((seconds * 1000) + 0.5); if (ms < 1) ms=1; print ms}' > "${output_file}" ;;
   esac
 }
 
 read_latency() {
   latency_dir="${control_run_dir}/webui.latency.$$"
   mkdir -p "${latency_dir}" || fail "failed to create latency workspace"
-  probe_latency baidu "https://www.baidu.com/" "${latency_dir}/baidu" &
-  probe_latency google "https://www.google.com/generate_204" "${latency_dir}/google" &
-  probe_latency youtube "https://www.youtube.com/" "${latency_dir}/youtube" &
+  probe_latency baidu "http://www.baidu.com/" "${latency_dir}/baidu" &
+  probe_latency google "http://www.google.com/generate_204" "${latency_dir}/google" &
+  probe_latency youtube "http://www.youtube.com/generate_204" "${latency_dir}/youtube" &
   wait
   emit baidu "$(cat "${latency_dir}/baidu" 2>/dev/null || echo timeout)"
   emit google "$(cat "${latency_dir}/google" 2>/dev/null || echo timeout)"

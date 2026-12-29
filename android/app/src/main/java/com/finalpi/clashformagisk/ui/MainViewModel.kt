@@ -15,6 +15,7 @@ import com.finalpi.clashformagisk.data.ConnectionRouteFilter
 import com.finalpi.clashformagisk.data.ConnectionSortMode
 import com.finalpi.clashformagisk.data.ConnectionsSnapshot
 import com.finalpi.clashformagisk.data.ControllerConfig
+import com.finalpi.clashformagisk.data.ExitNodeInfo
 import com.finalpi.clashformagisk.data.HotspotProxyConfig
 import com.finalpi.clashformagisk.data.InstalledAppItem
 import com.finalpi.clashformagisk.data.KernelInfo
@@ -38,6 +39,11 @@ import com.finalpi.clashformagisk.data.ThemePrefs
 import com.finalpi.clashformagisk.data.ToastEvent
 import com.finalpi.clashformagisk.data.ToastTone
 import com.finalpi.clashformagisk.data.TrafficState
+import com.finalpi.clashformagisk.data.UnlockCategory
+import com.finalpi.clashformagisk.data.UnlockChecker
+import com.finalpi.clashformagisk.data.UnlockServiceId
+import com.finalpi.clashformagisk.data.UnlockServiceResult
+import com.finalpi.clashformagisk.data.UnlockStatus
 import com.finalpi.clashformagisk.data.WifiNetworkInfo
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -109,6 +115,15 @@ data class OverrideUiState(
 )
 
 @Immutable
+data class UnlockUiState(
+    val exitNode: ExitNodeInfo = ExitNodeInfo(),
+    val results: List<UnlockServiceResult> = UnlockServiceId.entries.map { UnlockServiceResult(id = it) },
+    val selectedCategory: UnlockCategory = UnlockCategory.ALL,
+    val testing: Boolean = false,
+    val lastCheckedAtMs: Long = 0L
+)
+
+@Immutable
 data class MainUiState(
     val rootChecked: Boolean = false,
     val hasRoot: Boolean = true,
@@ -122,9 +137,10 @@ data class MainUiState(
     val kernelInfo: KernelInfo = KernelInfo(),
     val controller: ControllerConfig = ControllerConfig(),
     val latencies: List<SiteLatency> = listOf(
-        SiteLatency("Baidu", "https://www.baidu.com/"),
-        SiteLatency("Google", "https://www.google.com/generate_204"),
-        SiteLatency("YouTube", "https://www.youtube.com/")
+        SiteLatency("Baidu", "http://www.baidu.com/"),
+        SiteLatency("Cloudflare", "http://cp.cloudflare.com/generate_204"),
+        SiteLatency("Google", "http://www.google.com/generate_204"),
+        SiteLatency("YouTube", "http://www.youtube.com/generate_204")
     ),
     val wifiInfo: WifiNetworkInfo = WifiNetworkInfo(),
     val wifiInfoLoading: Boolean = false,
@@ -146,6 +162,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = ModuleRepository(application.applicationContext)
     private val profileRepo = ProfileRepository(application.applicationContext)
     private val overrideRepo = OverrideRepository(application.applicationContext)
+    private val unlockChecker = UnlockChecker()
     private val toastIdGen = AtomicLong(1L)
 
     // Isolated Theme StateFlow -> never recomposes on traffic, proxy or connection ticks
@@ -200,6 +217,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     )
     val proxyState: StateFlow<ProxyUiState> = _proxyState.asStateFlow()
 
+    // Isolated Streaming & AI Unlock StateFlow -> collected ONLY by Overview Unlock Card!
+    private val _unlockState = MutableStateFlow(UnlockUiState())
+    val unlockState: StateFlow<UnlockUiState> = _unlockState.asStateFlow()
+
     // Core non-ticking UI state
     private val _uiState = MutableStateFlow(MainUiState())
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
@@ -220,6 +241,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var trafficJob: Job? = null
     private var connectionsJob: Job? = null
+    private var latencyJob: Job? = null
+    private var unlockJob: Job? = null
 
     private fun str(@StringRes resId: Int, vararg args: Any): String {
         return getApplication<Application>().getString(resId, *args)
@@ -608,23 +631,144 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refreshLatencies() {
-        viewModelScope.launch {
+        latencyJob?.cancel()
+        latencyJob = viewModelScope.launch {
+            val targets = _uiState.value.latencies
             _uiState.update { state ->
                 state.copy(latencies = state.latencies.map { it.copy(loading = true, timedOut = false) })
             }
-            val results = coroutineScope {
-                _uiState.value.latencies.map { site ->
-                    async {
+            coroutineScope {
+                targets.forEach { site ->
+                    launch {
                         val ms = repo.apiClient.probeSiteLatency(site.url)
-                        site.copy(
-                            delayMs = ms,
-                            timedOut = ms == null,
-                            loading = false
+                        _uiState.update { state ->
+                            state.copy(
+                                latencies = state.latencies.map { item ->
+                                    if (item.url == site.url) {
+                                        item.copy(delayMs = ms, timedOut = ms == null, loading = false)
+                                    } else {
+                                        item
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun refreshSingleLatency(url: String) {
+        viewModelScope.launch {
+            _uiState.update { state ->
+                state.copy(
+                    latencies = state.latencies.map { item ->
+                        if (item.url == url) item.copy(loading = true, timedOut = false) else item
+                    }
+                )
+            }
+            val ms = repo.apiClient.probeSiteLatency(url)
+            _uiState.update { state ->
+                state.copy(
+                    latencies = state.latencies.map { item ->
+                        if (item.url == url) {
+                            item.copy(delayMs = ms, timedOut = ms == null, loading = false)
+                        } else {
+                            item
+                        }
+                    }
+                )
+            }
+        }
+    }
+
+    fun setUnlockCategory(category: UnlockCategory) {
+        _unlockState.update { it.copy(selectedCategory = category) }
+    }
+
+    fun runUnlockTests(category: UnlockCategory = _unlockState.value.selectedCategory) {
+        unlockJob?.cancel()
+        val targetIds = UnlockServiceId.entries.filter {
+            category == UnlockCategory.ALL || it.category == category
+        }.toSet()
+        unlockJob = viewModelScope.launch {
+            _unlockState.update { state ->
+                state.copy(
+                    testing = true,
+                    exitNode = state.exitNode.copy(loading = true),
+                    results = state.results.map { item ->
+                        if (item.id in targetIds) {
+                            item.copy(status = UnlockStatus.TESTING, latencyMs = null)
+                        } else {
+                            item
+                        }
+                    }
+                )
+            }
+            try {
+                coroutineScope {
+                    launch {
+                        val exitInfo = unlockChecker.probeExitNodeInfo()
+                        _unlockState.update { it.copy(exitNode = exitInfo) }
+                    }
+                    targetIds.forEach { serviceId ->
+                        launch {
+                            val result = unlockChecker.probeService(serviceId)
+                            _unlockState.update { state ->
+                                state.copy(
+                                    results = state.results.map { existing ->
+                                        if (existing.id == serviceId) result else existing
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            } finally {
+                _unlockState.update { state ->
+                    state.copy(
+                        testing = false,
+                        exitNode = state.exitNode.copy(loading = false),
+                        results = state.results.map { item ->
+                            if (item.status == UnlockStatus.TESTING) item.copy(status = UnlockStatus.IDLE) else item
+                        },
+                        lastCheckedAtMs = System.currentTimeMillis()
+                    )
+                }
+            }
+        }
+    }
+
+    fun runSingleUnlockTest(id: UnlockServiceId) {
+        viewModelScope.launch {
+            val needExitInfo = _unlockState.value.exitNode.ip.isBlank() && !_unlockState.value.exitNode.loading
+            _unlockState.update { state ->
+                state.copy(
+                    exitNode = if (needExitInfo) state.exitNode.copy(loading = true) else state.exitNode,
+                    results = state.results.map { item ->
+                        if (item.id == id) item.copy(status = UnlockStatus.TESTING, latencyMs = null) else item
+                    }
+                )
+            }
+            coroutineScope {
+                if (needExitInfo) {
+                    launch {
+                        val exitInfo = unlockChecker.probeExitNodeInfo()
+                        _unlockState.update { it.copy(exitNode = exitInfo) }
+                    }
+                }
+                launch {
+                    val result = unlockChecker.probeService(id)
+                    _unlockState.update { state ->
+                        state.copy(
+                            results = state.results.map { item ->
+                                if (item.id == id) result else item
+                            },
+                            lastCheckedAtMs = System.currentTimeMillis()
                         )
                     }
-                }.awaitAll()
+                }
             }
-            _uiState.update { it.copy(latencies = results) }
         }
     }
 

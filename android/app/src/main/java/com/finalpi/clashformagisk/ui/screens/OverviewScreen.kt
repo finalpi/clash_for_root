@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.automirrored.rounded.AltRoute
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Bolt
@@ -47,14 +49,20 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.NearMe
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -83,6 +91,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -97,10 +106,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.finalpi.clashformagisk.R
+import com.finalpi.clashformagisk.data.SiteLatency
 import com.finalpi.clashformagisk.data.TrafficState
+import com.finalpi.clashformagisk.data.UnlockCategory
+import com.finalpi.clashformagisk.data.UnlockChecker
+import com.finalpi.clashformagisk.data.UnlockNote
+import com.finalpi.clashformagisk.data.UnlockServiceId
+import com.finalpi.clashformagisk.data.UnlockServiceResult
+import com.finalpi.clashformagisk.data.UnlockStatus
 import com.finalpi.clashformagisk.ui.MainUiState
 import com.finalpi.clashformagisk.ui.ProfilesUiState
 import com.finalpi.clashformagisk.ui.ProxyUiState
+import com.finalpi.clashformagisk.ui.UnlockUiState
 import com.finalpi.clashformagisk.ui.components.AppMotion
 import com.finalpi.clashformagisk.ui.components.AppSheetDragHandle
 import com.finalpi.clashformagisk.ui.components.AppSheetShape
@@ -131,6 +148,7 @@ fun OverviewScreen(
     proxyStateFlow: StateFlow<ProxyUiState>,
     trafficStateFlow: StateFlow<TrafficState>,
     profilesStateFlow: StateFlow<ProfilesUiState>,
+    unlockStateFlow: StateFlow<UnlockUiState>,
     listState: LazyListState = rememberLazyListState(),
     bottomContentPadding: Dp = 28.dp,
     onRefreshAll: () -> Unit,
@@ -141,6 +159,10 @@ fun OverviewScreen(
     onUpdateSubscription: () -> Unit,
     onSwitchOutboundMode: (String) -> Unit,
     onRefreshLatency: () -> Unit,
+    onRefreshSingleLatency: (String) -> Unit,
+    onRunUnlockTests: (UnlockCategory) -> Unit,
+    onRunSingleUnlockTest: (UnlockServiceId) -> Unit,
+    onSelectUnlockCategory: (UnlockCategory) -> Unit,
     onOpenProxies: () -> Unit,
     onOpenRequests: () -> Unit,
     onOpenKernelSheet: () -> Unit,
@@ -573,76 +595,23 @@ fun OverviewScreen(
                 )
             }
 
-            // Clean Connectivity Card (concentric inner recessed tiles + live spinners)
+            // Flagship 1-RTT Connectivity Bento Card (2x2 spacious tiles + single-tile retest)
             item(key = "__connectivity") {
-                TonalCard(cornerRadius = 26.dp, contentPadding = 16.dp) {
-                    CardHeader(
-                        title = stringResource(R.string.section_connectivity),
-                        icon = Icons.Rounded.Speed,
-                        iconTint = MaterialTheme.colorScheme.secondary,
-                        trailing = {
-                            TextButton(
-                                onClick = onRefreshLatency,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                            ) {
-                                Text(stringResource(R.string.action_test))
-                            }
-                        }
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        state.latencies.forEach { site ->
-                            val dotTarget = when {
-                                site.loading -> MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
-                                site.timedOut -> MaterialTheme.colorScheme.error
-                                site.delayMs == null || site.delayMs <= 0 -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                                site.delayMs < 220 -> MaterialTheme.colorScheme.primary
-                                site.delayMs < 600 -> MaterialTheme.colorScheme.tertiary
-                                else -> MaterialTheme.colorScheme.error
-                            }
-                            val siteDotColor by animateColorAsState(dotTarget, AppMotion.effects(220), label = "siteDotColor")
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .tactileClickable(pressedScale = 0.96f, onClick = onRefreshLatency),
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(vertical = 11.dp, horizontal = 6.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(6.dp)
-                                                .clip(CircleShape)
-                                                .background(siteDotColor)
-                                        )
-                                        Text(
-                                            text = site.label,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Spacer(Modifier.height(6.dp))
-                                    LatencyPill(
-                                        delayMs = site.delayMs,
-                                        timedOut = site.timedOut,
-                                        loading = site.loading
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                ConnectivityCard(
+                    latencies = state.latencies,
+                    onRefreshAll = onRefreshLatency,
+                    onRefreshSingle = onRefreshSingleLatency
+                )
+            }
+
+            // Isolated Streaming & AI Unlock Detection Card (FlClash / Stash / Surge inspired)
+            item(key = "__unlock") {
+                MediaUnlockCard(
+                    unlockStateFlow = unlockStateFlow,
+                    onRunTests = onRunUnlockTests,
+                    onRunSingleTest = onRunSingleUnlockTest,
+                    onSelectCategory = onSelectUnlockCategory
+                )
             }
 
             // Slim 1-Row Mihomo Core Strip
@@ -1190,6 +1159,1050 @@ private fun OnboardingStepItem(
                     Spacer(Modifier.height(10.dp))
                     actions()
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Flagship 1-RTT Unified-Delay Connectivity Bento Card:
+ * 2x2 spacious concentric tiles with individual tap-to-retest and live progressive status updates.
+ */
+@Composable
+private fun ConnectivityCard(
+    latencies: List<SiteLatency>,
+    onRefreshAll: () -> Unit,
+    onRefreshSingle: (String) -> Unit
+) {
+    val anyLoading = latencies.any { it.loading }
+    val secondary = MaterialTheme.colorScheme.secondary
+
+    TonalCard(cornerRadius = 26.dp, contentPadding = 16.dp) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(secondary.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Speed,
+                        contentDescription = null,
+                        tint = secondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = stringResource(R.string.section_connectivity),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                ) {
+                    Text(
+                        text = stringResource(R.string.connectivity_unified_badge),
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f)
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Surface(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .tactileClickable(enabled = !anyLoading, pressedScale = 0.94f, onClick = onRefreshAll),
+                shape = RoundedCornerShape(999.dp),
+                color = secondary.copy(alpha = 0.14f)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    if (anyLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(12.dp),
+                            strokeWidth = 1.8.dp,
+                            color = secondary
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = null,
+                            tint = secondary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                    Text(
+                        text = stringResource(if (anyLoading) R.string.latency_testing else R.string.action_test),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = secondary
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            latencies.chunked(2).forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    rowItems.forEach { site ->
+                        ConnectivityTile(
+                            site = site,
+                            onClick = { onRefreshSingle(site.url) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (rowItems.size == 1) {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConnectivityTile(
+    site: SiteLatency,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val dotTarget = when {
+        site.loading -> MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
+        site.timedOut -> MaterialTheme.colorScheme.error
+        site.delayMs == null || site.delayMs <= 0 -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+        site.delayMs < 220 -> MaterialTheme.colorScheme.primary
+        site.delayMs < 600 -> MaterialTheme.colorScheme.tertiary
+        else -> MaterialTheme.colorScheme.error
+    }
+    val siteDotColor by animateColorAsState(dotTarget, AppMotion.effects(220), label = "siteDotColor")
+    val borderTarget = when {
+        site.loading -> MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+        site.delayMs != null && site.delayMs in 1..219 -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+        else -> Color.Transparent
+    }
+    val tileBorder by animateColorAsState(borderTarget, AppMotion.effects(220), label = "siteTileBorder")
+
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .tactileClickable(pressedScale = 0.965f, onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = if (tileBorder.alpha > 0.01f) BorderStroke(0.85.dp, tileBorder) else null
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(siteDotColor)
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = site.label,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+            LatencyPill(
+                delayMs = site.delayMs,
+                timedOut = site.timedOut,
+                loading = site.loading
+            )
+        }
+    }
+}
+
+/**
+ * Isolated Streaming & AI Unlock Detection Card inspired by FlClash, Stash & Surge:
+ * - On-demand concurrent probing (zero background network/battery wakeups).
+ * - Exit IP & Cloudflare edge colo banner with tap-to-mask IP privacy toggle.
+ * - Segmented unlock health distribution bar + category switcher (All / AI / Media).
+ * - 2-column brand-coded service Bento grid + rich detail bottom sheet per service.
+ */
+@Composable
+private fun MediaUnlockCard(
+    unlockStateFlow: StateFlow<UnlockUiState>,
+    onRunTests: (UnlockCategory) -> Unit,
+    onRunSingleTest: (UnlockServiceId) -> Unit,
+    onSelectCategory: (UnlockCategory) -> Unit
+) {
+    val unlockState by unlockStateFlow.collectAsStateWithLifecycle()
+    var inspectedServiceId by rememberSaveable { mutableStateOf<UnlockServiceId?>(null) }
+    var revealExitIp by rememberSaveable { mutableStateOf(false) }
+
+    val visibleResults = remember(unlockState.results, unlockState.selectedCategory) {
+        if (unlockState.selectedCategory == UnlockCategory.ALL) {
+            unlockState.results
+        } else {
+            unlockState.results.filter { it.id.category == unlockState.selectedCategory }
+        }
+    }
+    val unlockedCount = visibleResults.count { it.status == UnlockStatus.UNLOCKED }
+    val partialCount = visibleResults.count { it.status == UnlockStatus.PARTIAL }
+    val blockedCount = visibleResults.count {
+        it.status == UnlockStatus.UNSUPPORTED || it.status == UnlockStatus.BLOCKED || it.status == UnlockStatus.ERROR
+    }
+    val doneCount = unlockedCount + partialCount + blockedCount
+    val totalCount = visibleResults.size.coerceAtLeast(1)
+    val anyTesting = unlockState.testing || visibleResults.any { it.status == UnlockStatus.TESTING }
+    val showSummaryStrip = unlockState.exitNode.loading ||
+        unlockState.exitNode.ip.isNotBlank() ||
+        doneCount > 0 ||
+        anyTesting
+
+    inspectedServiceId?.let { activeId ->
+        val liveResult = unlockState.results.firstOrNull { it.id == activeId }
+        if (liveResult != null) {
+            UnlockDetailBottomSheet(
+                result = liveResult,
+                exitNode = unlockState.exitNode,
+                revealExitIp = revealExitIp,
+                onDismiss = { inspectedServiceId = null },
+                onRetest = { onRunSingleTest(activeId) }
+            )
+        }
+    }
+
+    val primary = MaterialTheme.colorScheme.primary
+
+    TonalCard(cornerRadius = 26.dp, contentPadding = 16.dp) {
+        // Card Header + Live Summary Pill + Primary Tonal Action
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(primary.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.VerifiedUser,
+                        contentDescription = null,
+                        tint = primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = stringResource(R.string.section_unlock),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (anyTesting || doneCount > 0) {
+                    Spacer(Modifier.width(8.dp))
+                    val okCount = unlockedCount + partialCount
+                    val summaryColor = when {
+                        anyTesting -> primary
+                        okCount == totalCount -> primary
+                        okCount > 0 -> MaterialTheme.colorScheme.tertiary
+                        else -> MaterialTheme.colorScheme.error
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = summaryColor.copy(alpha = 0.14f)
+                    ) {
+                        Text(
+                            text = if (anyTesting) {
+                                "$doneCount/$totalCount"
+                            } else {
+                                stringResource(R.string.unlock_summary_ratio, okCount, totalCount)
+                            },
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.5.dp),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = summaryColor,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Surface(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .tactileClickable(enabled = !anyTesting, pressedScale = 0.94f) {
+                        onRunTests(unlockState.selectedCategory)
+                    },
+                shape = RoundedCornerShape(999.dp),
+                color = primary.copy(alpha = 0.15f)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    if (anyTesting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(12.dp),
+                            strokeWidth = 1.8.dp,
+                            color = primary
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (doneCount > 0) Icons.Rounded.Refresh else Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            tint = primary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                    Text(
+                        text = stringResource(
+                            when {
+                                anyTesting -> R.string.unlock_action_testing
+                                doneCount > 0 -> R.string.unlock_action_retest
+                                else -> R.string.unlock_action_check
+                            }
+                        ),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = primary
+                    )
+                }
+            }
+        }
+
+        // Animated Exit Node Banner + Unlock Health Distribution Bar
+        AnimatedVisibility(
+            visible = showSummaryStrip,
+            enter = expandVertically(AppMotion.defaultSpatial()) + fadeIn(AppMotion.effects(200)),
+            exit = shrinkVertically(AppMotion.defaultSpatial()) + fadeOut(AppMotion.effects(160))
+        ) {
+            Column {
+                Spacer(Modifier.height(11.dp))
+                UnlockExitHealthStrip(
+                    exitNode = unlockState.exitNode,
+                    revealIp = revealExitIp,
+                    onToggleRevealIp = { revealExitIp = !revealExitIp },
+                    unlockedCount = unlockedCount,
+                    partialCount = partialCount,
+                    blockedCount = blockedCount,
+                    totalCount = totalCount
+                )
+            }
+        }
+
+        Spacer(Modifier.height(11.dp))
+
+        // Spring-Gliding Category Filter Capsule (All / AI / Streaming)
+        SlidingPillTabs(
+            options = listOf(
+                ConnectedOption(UnlockCategory.ALL, stringResource(R.string.unlock_cat_all), Icons.Rounded.Apps),
+                ConnectedOption(UnlockCategory.AI, stringResource(R.string.unlock_cat_ai), Icons.Rounded.SmartToy),
+                ConnectedOption(UnlockCategory.STREAMING, stringResource(R.string.unlock_cat_streaming), Icons.Rounded.LiveTv)
+            ),
+            selected = unlockState.selectedCategory,
+            onSelect = onSelectCategory,
+            height = 36.dp,
+            cornerRadius = 13.dp,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            frostedIndicator = true
+        )
+
+        Spacer(Modifier.height(10.dp))
+
+        // Symmetrical 2-Column Service Bento Grid (zero orphan rows across all 3 tabs!)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateContentSize(AppMotion.defaultSpatial()),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            visibleResults.chunked(2).forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    rowItems.forEach { item ->
+                        UnlockServiceTile(
+                            result = item,
+                            onClick = {
+                                when (item.status) {
+                                    UnlockStatus.IDLE -> onRunSingleTest(item.id)
+                                    UnlockStatus.TESTING -> Unit
+                                    else -> inspectedServiceId = item.id
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (rowItems.size == 1) {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = doneCount == 0 && !anyTesting,
+            enter = fadeIn(AppMotion.effects(180)),
+            exit = fadeOut(AppMotion.effects(140))
+        ) {
+            Text(
+                text = stringResource(R.string.unlock_idle_hint),
+                modifier = Modifier.padding(top = 10.dp, start = 2.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun UnlockExitHealthStrip(
+    exitNode: com.finalpi.clashformagisk.data.ExitNodeInfo,
+    revealIp: Boolean,
+    onToggleRevealIp: () -> Unit,
+    unlockedCount: Int,
+    partialCount: Int,
+    blockedCount: Int,
+    totalCount: Int
+) {
+    val totalF = totalCount.coerceAtLeast(1).toFloat()
+    val okFrac by animateFloatAsState(unlockedCount / totalF, AppMotion.effects(320), label = "ulOk")
+    val partFrac by animateFloatAsState(partialCount / totalF, AppMotion.effects(320), label = "ulPart")
+    val blockFrac by animateFloatAsState(blockedCount / totalF, AppMotion.effects(320), label = "ulBlock")
+    val idleFrac by animateFloatAsState(
+        (totalCount - unlockedCount - partialCount - blockedCount).coerceAtLeast(0) / totalF,
+        AppMotion.effects(320),
+        label = "ulIdle"
+    )
+
+    val flag = remember(exitNode.regionCode) { UnlockChecker.countryCodeToFlag(exitNode.regionCode) }
+    val displayIp = remember(exitNode.ip, revealIp) {
+        if (revealIp) exitNode.ip else UnlockChecker.maskIpAddress(exitNode.ip)
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    if (exitNode.loading && exitNode.ip.isBlank()) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(12.dp),
+                            strokeWidth = 1.6.dp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.unlock_exit_detecting),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    } else if (exitNode.regionCode.isNotBlank() || exitNode.ip.isNotBlank()) {
+                        val regionBadge = buildList {
+                            if (flag.isNotEmpty() && exitNode.regionCode.isNotEmpty()) {
+                                add("$flag ${exitNode.regionCode}")
+                            } else if (exitNode.regionCode.isNotEmpty()) {
+                                add(exitNode.regionCode)
+                            }
+                            if (exitNode.colo.isNotEmpty()) add(exitNode.colo)
+                        }.joinToString(" · ")
+                        if (regionBadge.isNotEmpty()) {
+                            Text(
+                                text = regionBadge,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                        }
+                        if (displayIp.isNotEmpty()) {
+                            Spacer(Modifier.width(7.dp))
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .tactileClickable(pressedScale = 0.95f, onClick = onToggleRevealIp),
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = displayIp,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 10.5.sp,
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Icon(
+                                        imageVector = if (revealIp) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = stringResource(R.string.unlock_exit_unavailable),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Spacer(Modifier.width(8.dp))
+
+                // Compact color-coded legend counters
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    if (unlockedCount > 0) {
+                        UnlockCounterDot(count = unlockedCount, color = MaterialTheme.colorScheme.primary)
+                    }
+                    if (partialCount > 0) {
+                        UnlockCounterDot(count = partialCount, color = MaterialTheme.colorScheme.tertiary)
+                    }
+                    if (blockedCount > 0) {
+                        UnlockCounterDot(count = blockedCount, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // Smooth segmented Unlock Health Distribution Bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.5.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.16f))
+            ) {
+                if (okFrac > 0.002f) {
+                    Box(
+                        modifier = Modifier
+                            .weight(okFrac)
+                            .fillMaxHeight()
+                            .background(MaterialTheme.colorScheme.primary)
+                    )
+                }
+                if (partFrac > 0.002f) {
+                    Box(
+                        modifier = Modifier
+                            .weight(partFrac)
+                            .fillMaxHeight()
+                            .background(MaterialTheme.colorScheme.tertiary)
+                    )
+                }
+                if (blockFrac > 0.002f) {
+                    Box(
+                        modifier = Modifier
+                            .weight(blockFrac)
+                            .fillMaxHeight()
+                            .background(MaterialTheme.colorScheme.error)
+                    )
+                }
+                if (idleFrac > 0.002f) {
+                    Box(
+                        modifier = Modifier
+                            .weight(idleFrac)
+                            .fillMaxHeight()
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnlockCounterDot(count: Int, color: Color) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Text(
+            text = count.toString(),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum"
+            ),
+            color = color
+        )
+    }
+}
+
+@Composable
+private fun UnlockServiceTile(
+    result: UnlockServiceResult,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val brandColor = remember(result.id, isDark) {
+        if (result.id == UnlockServiceId.GROK && !isDark) {
+            Color(0xFF334155)
+        } else {
+            Color(result.id.brandColorHex)
+        }
+    }
+
+    val statusTintTarget = when (result.status) {
+        UnlockStatus.IDLE -> MaterialTheme.colorScheme.onSurfaceVariant
+        UnlockStatus.TESTING -> MaterialTheme.colorScheme.primary
+        UnlockStatus.UNLOCKED -> MaterialTheme.colorScheme.primary
+        UnlockStatus.PARTIAL -> MaterialTheme.colorScheme.tertiary
+        UnlockStatus.UNSUPPORTED, UnlockStatus.BLOCKED, UnlockStatus.ERROR -> MaterialTheme.colorScheme.error
+    }
+    val statusTint by animateColorAsState(statusTintTarget, AppMotion.effects(220), label = "unlockTileTint")
+
+    val borderTarget = when (result.status) {
+        UnlockStatus.UNLOCKED -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+        UnlockStatus.PARTIAL -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.26f)
+        UnlockStatus.TESTING -> MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
+        else -> Color.Transparent
+    }
+    val tileBorder by animateColorAsState(borderTarget, AppMotion.effects(220), label = "unlockTileBorder")
+
+    val badgeLabel = when (result.status) {
+        UnlockStatus.IDLE -> "—"
+        UnlockStatus.TESTING -> "__loading__"
+        UnlockStatus.UNLOCKED -> {
+            val flag = UnlockChecker.countryCodeToFlag(result.regionCode)
+            when {
+                flag.isNotEmpty() && result.regionCode.isNotEmpty() -> "$flag ${result.regionCode}"
+                result.regionCode.isNotEmpty() -> result.regionCode
+                else -> stringResource(R.string.unlock_badge_yes)
+            }
+        }
+        UnlockStatus.PARTIAL -> when (result.note) {
+            UnlockNote.ORIGINALS_ONLY -> stringResource(R.string.unlock_badge_originals)
+            UnlockNote.API_ONLY -> stringResource(R.string.unlock_badge_api_only)
+            else -> stringResource(R.string.unlock_badge_partial)
+        }
+        UnlockStatus.UNSUPPORTED -> stringResource(R.string.unlock_badge_unsupported)
+        UnlockStatus.BLOCKED -> stringResource(R.string.unlock_badge_blocked)
+        UnlockStatus.ERROR -> stringResource(R.string.unlock_badge_error)
+    }
+
+    Surface(
+        modifier = modifier
+            .height(54.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .tactileClickable(pressedScale = 0.965f, onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = if (tileBorder.alpha > 0.01f) BorderStroke(0.85.dp, tileBorder) else null
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(brandColor.copy(alpha = if (isDark) 0.18f else 0.13f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = result.id.badgeGlyph,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = if (result.id.badgeGlyph.length > 1) 10.5.sp else 12.5.sp
+                        ),
+                        color = brandColor,
+                        maxLines = 1
+                    )
+                }
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = result.id.displayName,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.5.sp
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(Modifier.width(4.dp))
+
+            Surface(
+                modifier = Modifier.animateContentSize(AppMotion.fastSpatial()),
+                shape = RoundedCornerShape(999.dp),
+                color = if (result.status == UnlockStatus.IDLE) {
+                    MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f)
+                } else {
+                    statusTint.copy(alpha = 0.15f)
+                }
+            ) {
+                Box(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.5.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AnimatedContent(
+                        targetState = badgeLabel,
+                        transitionSpec = {
+                            (fadeIn(AppMotion.effects(150)) + scaleIn(AppMotion.fastSpatial(), 0.86f)) togetherWith
+                                (fadeOut(AppMotion.effects(110)) + scaleOut(AppMotion.fastSpatial(), 0.86f))
+                        },
+                        label = "unlockBadgeAnim"
+                    ) { content ->
+                        if (content == "__loading__") {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(12.dp),
+                                strokeWidth = 1.8.dp,
+                                color = statusTint
+                            )
+                        } else {
+                            Text(
+                                text = content,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 10.5.sp,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = statusTint,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun UnlockDetailBottomSheet(
+    result: UnlockServiceResult,
+    exitNode: com.finalpi.clashformagisk.data.ExitNodeInfo,
+    revealExitIp: Boolean,
+    onDismiss: () -> Unit,
+    onRetest: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val brandColor = if (result.id == UnlockServiceId.GROK && !isDark) {
+        Color(0xFF334155)
+    } else {
+        Color(result.id.brandColorHex)
+    }
+    val statusColor = when (result.status) {
+        UnlockStatus.UNLOCKED -> MaterialTheme.colorScheme.primary
+        UnlockStatus.PARTIAL -> MaterialTheme.colorScheme.tertiary
+        UnlockStatus.TESTING -> MaterialTheme.colorScheme.primary
+        UnlockStatus.IDLE -> MaterialTheme.colorScheme.onSurfaceVariant
+        UnlockStatus.UNSUPPORTED, UnlockStatus.BLOCKED, UnlockStatus.ERROR -> MaterialTheme.colorScheme.error
+    }
+    val statusTitleRes = when (result.status) {
+        UnlockStatus.UNLOCKED -> R.string.unlock_status_unlocked
+        UnlockStatus.PARTIAL -> when (result.note) {
+            UnlockNote.ORIGINALS_ONLY -> R.string.unlock_status_originals
+            UnlockNote.API_ONLY -> R.string.unlock_status_api_only
+            else -> R.string.unlock_status_partial
+        }
+        UnlockStatus.UNSUPPORTED -> R.string.unlock_status_unsupported
+        UnlockStatus.BLOCKED -> R.string.unlock_status_blocked
+        UnlockStatus.ERROR -> R.string.unlock_status_error
+        UnlockStatus.TESTING -> R.string.unlock_action_testing
+        UnlockStatus.IDLE -> R.string.unlock_status_idle
+    }
+    val noteDescRes = when (result.note) {
+        UnlockNote.FULL_ACCESS -> R.string.unlock_note_full
+        UnlockNote.ORIGINALS_ONLY -> R.string.unlock_note_originals
+        UnlockNote.API_ONLY -> R.string.unlock_note_api_only
+        UnlockNote.REGION_RESTRICTED -> R.string.unlock_note_region
+        UnlockNote.IP_BANNED -> R.string.unlock_note_banned
+        UnlockNote.WAF_CHALLENGE -> R.string.unlock_note_waf
+        UnlockNote.RATE_LIMITED -> R.string.unlock_note_rate_limited
+        UnlockNote.NETWORK_ERROR -> R.string.unlock_note_network
+        UnlockNote.NONE -> R.string.unlock_idle_hint
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = AppSheetShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        dragHandle = { AppSheetDragHandle() }
+    ) {
+        SheetToastPortal()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Brand Header Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(brandColor.copy(alpha = if (isDark) 0.18f else 0.13f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = result.id.badgeGlyph,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = brandColor
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = result.id.displayName,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(
+                            if (result.id.category == UnlockCategory.AI) R.string.unlock_cat_ai_full
+                            else R.string.unlock_cat_streaming_full
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (result.status == UnlockStatus.TESTING) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.2.dp,
+                        color = statusColor
+                    )
+                }
+            }
+
+            // Status Explanation Hero Card
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = statusColor.copy(alpha = 0.12f),
+                border = BorderStroke(0.85.dp, statusColor.copy(alpha = 0.25f))
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 13.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = stringResource(statusTitleRes),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = statusColor
+                    )
+                    Text(
+                        text = stringResource(noteDescRes),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
+                    )
+                }
+            }
+
+            // Metadata Bento Row: Detected Region + Probe Time
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                ) {
+                    Column(modifier = Modifier.padding(13.dp)) {
+                        Text(
+                            text = stringResource(R.string.unlock_detail_region),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        val flag = UnlockChecker.countryCodeToFlag(result.regionCode)
+                        Text(
+                            text = when {
+                                flag.isNotEmpty() && result.regionCode.isNotEmpty() -> "$flag ${result.regionCode}"
+                                result.regionCode.isNotEmpty() -> result.regionCode
+                                else -> "—"
+                            },
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+                Surface(
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                ) {
+                    Column(modifier = Modifier.padding(13.dp)) {
+                        Text(
+                            text = stringResource(R.string.unlock_detail_latency),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = result.latencyMs?.let { "$it ms" } ?: "—",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+
+            if (result.detailText.isNotBlank() || exitNode.ip.isNotBlank()) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                ) {
+                    Column(
+                        modifier = Modifier.padding(13.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (result.detailText.isNotBlank()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.unlock_detail_probe),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = result.detailText,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                        if (exitNode.ip.isNotBlank()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.unlock_detail_exit_ip),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                val ipLabel = if (revealExitIp) exitNode.ip else UnlockChecker.maskIpAddress(exitNode.ip)
+                                Text(
+                                    text = if (exitNode.colo.isNotBlank()) "$ipLabel (${exitNode.colo})" else ipLabel,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            FilledTonalButton(
+                onClick = onRetest,
+                enabled = result.status != UnlockStatus.TESTING,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp),
+                shape = RoundedCornerShape(15.dp)
+            ) {
+                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.unlock_action_retest_single))
             }
         }
     }

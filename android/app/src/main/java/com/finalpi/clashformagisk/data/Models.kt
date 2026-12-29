@@ -278,6 +278,68 @@ data class SiteLatency(
     val loading: Boolean = false
 )
 
+enum class UnlockCategory {
+    ALL,
+    AI,
+    STREAMING
+}
+
+enum class UnlockServiceId(
+    val displayName: String,
+    val badgeGlyph: String,
+    val brandColorHex: Long,
+    val category: UnlockCategory
+) {
+    CHATGPT("ChatGPT", "G", 0xFF10A37FL, UnlockCategory.AI),
+    CLAUDE("Claude", "C", 0xFFD97757L, UnlockCategory.AI),
+    GEMINI("Gemini", "✦", 0xFF4285F4L, UnlockCategory.AI),
+    GROK("Grok", "X", 0xFF94A3B8L, UnlockCategory.AI),
+    NETFLIX("Netflix", "N", 0xFFE50914L, UnlockCategory.STREAMING),
+    YOUTUBE("YouTube", "▶", 0xFFFF0033L, UnlockCategory.STREAMING),
+    DISNEY_PLUS("Disney+", "D+", 0xFF113CCFL, UnlockCategory.STREAMING),
+    TIKTOK("TikTok", "♪", 0xFFFE2C55L, UnlockCategory.STREAMING)
+}
+
+enum class UnlockStatus {
+    IDLE,
+    TESTING,
+    UNLOCKED,
+    PARTIAL,
+    UNSUPPORTED,
+    BLOCKED,
+    ERROR
+}
+
+enum class UnlockNote {
+    NONE,
+    FULL_ACCESS,
+    ORIGINALS_ONLY,
+    API_ONLY,
+    REGION_RESTRICTED,
+    IP_BANNED,
+    WAF_CHALLENGE,
+    RATE_LIMITED,
+    NETWORK_ERROR
+}
+
+@Immutable
+data class UnlockServiceResult(
+    val id: UnlockServiceId,
+    val status: UnlockStatus = UnlockStatus.IDLE,
+    val regionCode: String = "",
+    val note: UnlockNote = UnlockNote.NONE,
+    val latencyMs: Int? = null,
+    val detailText: String = ""
+)
+
+@Immutable
+data class ExitNodeInfo(
+    val ip: String = "",
+    val regionCode: String = "",
+    val colo: String = "",
+    val loading: Boolean = false
+)
+
 @Immutable
 data class AppFilterConfig(
     val mode: String = "blacklist", // blacklist or whitelist

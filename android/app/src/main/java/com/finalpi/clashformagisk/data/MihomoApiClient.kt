@@ -8,6 +8,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.ConnectionPool
+import okhttp3.EventListener
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -16,6 +19,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import java.net.InetSocketAddress
+import java.net.Proxy
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -41,8 +46,11 @@ class MihomoApiClient(private val context: Context) {
 
     private val latencyClient = OkHttpClient.Builder()
         .connectTimeout(4, TimeUnit.SECONDS)
-        .readTimeout(6, TimeUnit.SECONDS)
-        .followRedirects(true)
+        .readTimeout(5, TimeUnit.SECONDS)
+        .writeTimeout(4, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .retryOnConnectionFailure(false)
         .build()
 
     private fun Request.Builder.withAuth(config: ControllerConfig): Request.Builder {
@@ -490,20 +498,99 @@ class MihomoApiClient(private val context: Context) {
         }
     }
 
+    /**
+     * Unified-Delay 1-RTT connectivity probe (aligned with Mihomo `unified-delay` & FlClash/Shadowrocket):
+     * 1. Opens a fresh connection on an isolated single-slot pool (eliminating stale-socket skew)
+     *    to warm up DNS, TCP, TUN/proxy handshake, and optional TLS.
+     * 2. Sends a lightweight `HEAD` over that newly warmed socket and measures strictly
+     *    `EventListener.responseHeadersStart - requestHeadersStart` (pure 1-RTT HTTP round-trip,
+     *    zero local SSL/Conscrypt cold-init or handshake inflation).
+     * 3. Falls back cleanly to Request #1's pure HTTP TTFB if the server closes the connection early.
+     */
     suspend fun probeSiteLatency(url: String): Int? = withContext(Dispatchers.IO) {
-        val startNs = System.nanoTime()
-        val request = Request.Builder()
-            .url(url)
-            .head()
-            .header("User-Agent", "clash_for_root")
-            .build()
+        val ephemeralPool = ConnectionPool(1, 5, TimeUnit.SECONDS)
         try {
-            latencyClient.newCall(request).execute().use { response ->
-                val elapsedMs = ((System.nanoTime() - startNs) / 1_000_000L).toInt().coerceAtLeast(1)
-                if (response.code in 200..499) elapsedMs else null
+            val warmupTracker = HttpRttEventListener()
+            val probeClient = latencyClient.newBuilder()
+                .connectionPool(ephemeralPool)
+                .eventListener(warmupTracker)
+                .build()
+
+            val warmupReq = Request.Builder()
+                .url(url)
+                .head()
+                .header("User-Agent", "clash_for_root")
+                .header("Connection", "keep-alive")
+                .build()
+
+            val warmupOk = try {
+                probeClient.newCall(warmupReq).execute().use { response ->
+                    response.code in 200..499
+                }
+            } catch (_: Exception) {
+                false
             }
-        } catch (_: Exception) {
-            null
+            if (!warmupOk) return@withContext null
+
+            val rttTracker = HttpRttEventListener()
+            val measureClient = probeClient.newBuilder()
+                .eventListener(rttTracker)
+                .build()
+
+            val measureReq = Request.Builder()
+                .url(url)
+                .head()
+                .header("User-Agent", "clash_for_root")
+                .header("Connection", "close")
+                .build()
+
+            val measuredMs = try {
+                measureClient.newCall(measureReq).execute().use { response ->
+                    if (response.code in 200..499 && !rttTracker.openedNewConnection) {
+                        rttTracker.httpRttMs()
+                    } else {
+                        null
+                    }
+                }
+            } catch (_: Exception) {
+                null
+            }
+
+            measuredMs ?: warmupTracker.httpRttMs()
+        } finally {
+            ephemeralPool.evictAll()
+        }
+    }
+
+    private class HttpRttEventListener : EventListener() {
+        @Volatile var openedNewConnection: Boolean = false
+        @Volatile private var reqStartNs: Long = 0L
+        @Volatile private var respStartNs: Long = 0L
+        @Volatile private var callStartNs: Long = 0L
+
+        override fun callStart(call: Call) {
+            callStartNs = System.nanoTime()
+        }
+
+        override fun connectStart(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy) {
+            openedNewConnection = true
+        }
+
+        override fun requestHeadersStart(call: Call) {
+            reqStartNs = System.nanoTime()
+        }
+
+        override fun responseHeadersStart(call: Call) {
+            if (respStartNs == 0L) {
+                respStartNs = System.nanoTime()
+            }
+        }
+
+        fun httpRttMs(): Int? {
+            val end = respStartNs
+            val start = if (reqStartNs > 0L) reqStartNs else callStartNs
+            if (end <= 0L || start <= 0L || end < start) return null
+            return ((end - start) / 1_000_000L).toInt().coerceAtLeast(1)
         }
     }
 }

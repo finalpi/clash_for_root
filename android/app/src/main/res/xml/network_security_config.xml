@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Allow cleartext HTTP exclusively to local Mihomo controller and WebUI dashboard -->
+    <!-- Allow cleartext HTTP exclusively for local Mihomo controller/WebUI and 1-RTT 204 connectivity probes -->
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">127.0.0.1</domain>
         <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">www.baidu.com</domain>
+        <domain includeSubdomains="false">cp.cloudflare.com</domain>
+        <domain includeSubdomains="false">www.google.com</domain>
+        <domain includeSubdomains="false">www.youtube.com</domain>
     </domain-config>
 </network-security-config>
